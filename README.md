@@ -1,4 +1,4 @@
-[English](README.md) | [Español](README.es.md) | [Business Case & GTM](BUSINESS_CASE_AND_GTM.md)
+[English](README.md) | [Español](README.es.md) | [Business Case & GTM](BUSINESS_CASE_AND_GTM.md) | [Live `fnn v0.10.1` Testnet Proof](docs/LIVE_FNN_VERIFICATION.md)
 
 # FotoLista — WhatsApp Catalog Photo Studio on Nervos Fiber Network (L402)
 
@@ -24,6 +24,11 @@ Millions of independent fashion, footwear, and beauty resellers across **Venezue
 
 ## Screenshots
 
+### Live `fnn v0.10.1` CKB Pudge Testnet Channel Proof (`live_fiber_rpc`, `16–20 ms` Real Settlement)
+> Verified live against two real `fnn v0.10.1` nodes on CKB Pudge Testnet with a real on-chain `500 CKB` Fiber funding channel ([Explorer TX `0xdc0953bc...`](https://pudge.explorer.nervos.org/transaction/0xdc0953bc688676af3b981189b2b6681621627b6e81022b65383f0324fc7d1440)), real `fibt...` invoices, and three off-chain `$0.05` & `$0.005` settlements in **`16–20 ms`** with **`0` fee**. See [docs/LIVE_FNN_VERIFICATION.md](docs/LIVE_FNN_VERIFICATION.md) for full hashes, preimages, and channel balance proofs.
+
+![FotoLista Live fnn v0.10.1 Proof](assets/live_fnn_v0101_unlocked.png)
+
 ### Desktop Studio · Free Before/After Slider + Live HTTP 402 (`L402`) Challenge (`1440×900`)
 ![FotoLista Desktop L402](assets/desktop_studio_l402.png)
 
@@ -44,7 +49,7 @@ Millions of independent fashion, footwear, and beauty resellers across **Venezue
    - After Fiber payment settles and releases the 32-byte `preimage`, retrying with `Authorization: L402 <macaroon>:<preimage>` verifies HMAC signature, job/tier binding, expiry, `SHA-256(preimage) == payment_hash`, and Fiber invoice settlement (`get_invoice == Paid`) — returning **HTTP `200 OK`** with the clean HD JPEG and a deterministic `SHA-256` receipt digest.
    - **Mobile Drop-Safe Recovery:** Re-submitting the same `L402` header after a dropped cellular connection returns the already-paid HD export with **zero double charge**.
 2. **Official Fiber JSON-RPC v0.10.1 Integration + Live CKB Pudge Testnet:**
-   - `app/fiber_client.py` implements official Fiber JSON-RPC methods (`node_info`, `new_invoice`, `get_invoice`, `send_payment`) for `Fibt` (Pudge Testnet) channels.
+   - `app/fiber_client.py` implements official Fiber JSON-RPC methods (`node_info`, `new_invoice`, `get_invoice`, `send_payment`, `get_payment` async polling, `list_channels`) for `Fibt` (Pudge Testnet) channels — verified end-to-end against two live `fnn v0.10.1` nodes ([full proof](docs/LIVE_FNN_VERIFICATION.md)).
    - `app/ckb_pricing.py` queries live **CKB Pudge Testnet RPC** (`https://testnet.ckb.dev/rpc` `get_tip_block_number`) and live `CKB/USDT` spot rates to anchor every invoice in real time.
 
 ### Honest Scope Transparency (What Is Live vs Simulated on Public Hosted Demo)

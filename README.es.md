@@ -1,4 +1,4 @@
-[English](README.md) | [Español](README.es.md) | [Business Case & GTM](BUSINESS_CASE_AND_GTM.md)
+[English](README.md) | [Español](README.es.md) | [Business Case & GTM](BUSINESS_CASE_AND_GTM.md) | [Prueba Real `fnn v0.10.1` Pudge Testnet](docs/LIVE_FNN_VERIFICATION.md)
 
 # FotoLista — Estudio de Catálogo WhatsApp sobre Nervos Fiber Network (L402)
 
@@ -12,7 +12,7 @@ Construido desde cero en diciembre de 2026 para **Show Me the Use Case: Fiber Ne
 - **Protocolo HTTP `402` (`L402`) real:** `GET /api/jobs/{id}/export` responde `402 Payment Required` con `WWW-Authenticate: L402 macaroon="...", invoice="..."`, código QR y conversión determinista `Decimal` de USD a CKB/Shannons.
 - **Verificación criptográfica server-side:** macaroons firmados con `HMAC-SHA256` ligados al pedido y validación `SHA-256(preimage) == payment_hash` más verificación de estado `Paid`.
 - **Recuperación móvil sin doble cobro:** si falla el 4G tras pagar, reenviar el mismo encabezado `L402` recupera la foto HD sin cobrar dos veces.
-- **Integración dual honesta:** consulta en vivo el bloque actual de **CKB Pudge Testnet** (`https://testnet.ckb.dev/rpc`) y el precio `CKB/USDT`; soporta nodos reales `fnn` (`new_invoice`, `get_invoice`, `send_payment`, `node_info`) vía `.env` y modo `demo_channel_simulator` claramente etiquetado para pruebas públicas en web sin nodo local.
+- **Integración dual honesta y verificada en vivo:** consulta en vivo el bloque actual de **CKB Pudge Testnet** (`https://testnet.ckb.dev/rpc`) y el precio `CKB/USDT`; **probado en vivo con 2 nodos reales `fnn v0.10.1` y canal on-chain de `500 CKB`** ([TX Pudge `0xdc0953bc...`](https://pudge.explorer.nervos.org/transaction/0xdc0953bc688676af3b981189b2b6681621627b6e81022b65383f0324fc7d1440), pagos reales en **`16–20 ms`**, ver [docs/LIVE_FNN_VERIFICATION.md](docs/LIVE_FNN_VERIFICATION.md)) y con modo `demo_channel_simulator` claramente etiquetado para pruebas públicas en web sin nodo local.
 
 ## Ejecución Rápida
 ```bash

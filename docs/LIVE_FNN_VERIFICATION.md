@@ -1,0 +1,53 @@
+# Live Nervos Fiber Network (`fnn v0.10.1`) Verification on CKB Pudge Testnet
+
+This document records end-to-end live testing of **FotoLista** against two real **`fnn v0.10.1`** nodes (`nervosnetwork/fiber` official binary, commit `d9b6bbd 2026-11-14`) connected to the live **CKB Pudge Testnet** (`https://testnet.ckbapp.dev/`, chain hash `0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606`) on **December 8, 2026**.
+
+---
+
+## 1. Real On-Chain CKB Pudge Testnet Fiber Channel
+
+Two independent `fnn v0.10.1` nodes (`fotolista-merchant` and `fotolista-buyer`) were funded via the official Nervos Pudge Testnet faucet (`10,000 CKB` each), connected peer-to-peer, and opened a real public **`500 CKB`** Fiber payment channel (`open_channel` -> `ChannelReady`):
+
+| Field | Live CKB Pudge Testnet Value |
+| :--- | :--- |
+| **Fiber Node Binary** | `fnn v0.10.1` (`d9b6bbd 2026-11-14`) |
+| **Merchant Node Pubkey** | `03c1e737076f09a83ca79a4b1acbe31caf5809118b8434844f7cd1275c6681fa4e` |
+| **Buyer Node Pubkey** | `038022495b7684667d41338d1e7b3797f9b771a8b955e10bc9090ac1a4e5ccf5ef` |
+| **Merchant Pudge Address** | `ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsq2ga92htrf7uphhpqrv7mf3fjvf30h0xcc2z2rny` |
+| **Buyer Pudge Address** | `ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqwagl2wxxwlgagl0mln85cpphx2qgc6alqx3l6e7` |
+| **Fiber Channel ID** | `0xaabc6d316fbe92df2905e912f3da05c907032e5c725dc8faacb3ad08fd19a7e3` |
+| **On-Chain Channel Outpoint** | `0xdc0953bc688676af3b981189b2b6681621627b6e81022b65383f0324fc7d144000000000` |
+| **Public Pudge Explorer Link** | [View Funding TX on Nervos Pudge Explorer](https://pudge.explorer.nervos.org/transaction/0xdc0953bc688676af3b981189b2b6681621627b6e81022b65383f0324fc7d1440) |
+| **Channel State** | `ChannelReady` (`enabled: true`, `is_public: true`) |
+
+---
+
+## 2. Live Off-Chain Fiber Payments Over the Same Reused Channel
+
+All three payments below settled off-chain over channel `0xaabc6d316fbe92df2905e912f3da05c907032e5c725dc8faacb3ad08fd19a7e3` with **zero L1 gas per photo**, **zero routing fee**, and **16–20 ms settlement time**:
+
+| # | Use Case | Amount (`CKB` / Shannons) | Settlement Latency (`created_at` → `last_updated_at`) | Fee | Merchant `get_invoice` | Cryptographic Proof (`SHA-256(preimage) == payment_hash`) |
+| :---: | :--- | :--- | :---: | :---: | :---: | :--- |
+| **1** | `$0.05` HD Export (`fnn` 2-Node RPC) | `34.80 CKB` (`3,480,000,000`) | **`20 ms`** (`0x1a25673024b` → `0x1a25673025f`) | `0` | `Paid` | Hash `0x44c9c707eda9c18e...442d70f9`<br>Preimage `0xd0f421124bd5ad2e...37d46c97` |
+| **2** | `$0.005` Sub-Cent Thumbnail (`fnn` 2-Node RPC) | `3.48 CKB` (`348,000,000`) | **`16 ms`** (`0x1a256730375` → `0x1a256730385`) | `0` | `Paid` | Hash `0x7a15cf33900201ee...8c570275`<br>Preimage `0x3262731333cd8f73...998743a` |
+| **3** | `$0.05` Full Browser UI Non-Custodial L402 Flow (`CKB Tip #23,321,403`) | `34.20 CKB` (`3,419,972,641`) | **`20 ms`** | `0` | `Paid` | Hash `0xafe59c480ecb798a...674121c1`<br>Preimage `0xaafbf45cbd189ff8...60ba584f`<br>Receipt `rcpt_2c5fcfb179008aca` |
+
+### Exact Off-Chain Channel Balance Conservation (Payments #1 + #2)
+- **Before payments:** `local_balance = 0x9502f9000` (`400.00 CKB`), `remote_balance = 0x0` (`0.00 CKB`), `latest_commitment_transaction_hash = 0xef42091cab80a4e7eb2505b833701dcdd4bd280dd5149e3c53f3dcadc7ffe37f`.
+- **After `34.80 CKB + 3.48 CKB = 38.28 CKB`:** `local_balance = 0x86c04eb00` (`361.72 CKB`), `remote_balance = 0xe42aa500` (`38.28 CKB`), `latest_commitment_transaction_hash = 0x149f6c4b4b94b06a61b62e8605387c165f1b004343e3c41b5fbb919758059d40`.
+
+---
+
+## 3. Full Browser UI Capture Connected to Live `fnn v0.10.1` (`live_fiber_rpc`)
+
+Captured with `FIBER_MERCHANT_RPC_URL=http://127.0.0.1:18227` and `FOTOLISTA_ENABLE_SERVER_BUYER_DEMO=false` (strict non-custodial production mode — `/api/fiber/demo-pay` returns `403`, real `fibt34199726411p...` invoice paid by an independent external buyer `fnn v0.10.1` node, preimage verified via `Authorization: L402 <macaroon>:<preimage>`):
+
+![FotoLista Live fnn v0.10.1 CKB Pudge Testnet Proof](../assets/live_fnn_v0101_unlocked.png)
+
+---
+
+## 4. Real-World Protocol Discovery Caught & Fixed During Live Testing
+
+Running directly against `fnn v0.10.1` revealed that `send_payment` returns asynchronously (`status: "Created"`, `payment_preimage: null`) until TLC settlement completes ~16–20 ms later and `get_payment` returns `status: "Success"` with the revealed 32-byte `payment_preimage`.
+
+`app/fiber_client.py` was upgraded to poll `get_payment` until `Success`/`Failed` (computing exact node settlement latency from `last_updated_at - created_at` and reading real `list_channels` balance), covered by `test_live_fiber_async_send_payment_polls_get_payment_until_success` in `tests/test_api_e2e.py`.
