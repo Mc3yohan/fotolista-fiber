@@ -183,6 +183,77 @@ class TestFotoListaL402EndToEnd(unittest.TestCase):
         )
         self.assertEqual(blocked.status_code, 403)
 
+    def test_live_fiber_async_send_payment_polls_get_payment_until_success(self) -> None:
+        import asyncio
+        from app.fiber_client import FiberPaymentClient
+        from app.l402 import sha256_preimage_hex
+
+        preimage = secrets.token_hex(32)
+        payment_hash = sha256_preimage_hex(preimage)
+        calls: list[str] = []
+
+        class MockLiveFiberClient(FiberPaymentClient):
+            async def _rpc_call(self, rpc_url, method, params):  # type: ignore[override]
+                calls.append(method)
+                if method == "new_invoice":
+                    return {
+                        "invoice_address": "fibt34800000001p_mock_real_pudge",
+                        "invoice": {"data": {"payment_hash": f"0x{payment_hash}"}},
+                    }
+                if method == "send_payment":
+                    return {
+                        "payment_hash": f"0x{payment_hash}",
+                        "payment_preimage": None,
+                        "status": "Created",
+                        "created_at": "0x1000",
+                        "last_updated_at": "0x1000",
+                        "fee": "0x0",
+                    }
+                if method == "get_payment":
+                    return {
+                        "payment_hash": f"0x{payment_hash}",
+                        "payment_preimage": f"0x{preimage}",
+                        "status": "Success",
+                        "created_at": "0x1000",
+                        "last_updated_at": "0x1014",  # 20ms settlement
+                        "fee": "0x0",
+                    }
+                if method == "list_channels":
+                    return {
+                        "channels": [
+                            {
+                                "channel_id": "0xaabc1234",
+                                "state": {"state_name": "ChannelReady"},
+                                "local_balance": hex(36172000000),
+                            }
+                        ]
+                    }
+                raise AssertionError(f"Unexpected RPC method {method}")
+
+        async def _run() -> None:
+            client = MockLiveFiberClient(
+                merchant_rpc_url="http://127.0.0.1:18227",
+                buyer_rpc_url="http://127.0.0.1:18229",
+            )
+            inv = await client.create_invoice(
+                amount_shannons=3_480_000_000,
+                description="Live Pudge Test",
+                expiry_seconds=600,
+            )
+            res = await client.pay_invoice_from_buyer(
+                invoice_address=inv.invoice_address,
+                payment_hash=inv.payment_hash,
+            )
+            self.assertEqual(res["status"], "Paid")
+            self.assertEqual(res["fiber_mode"], "live_fiber_rpc")
+            self.assertEqual(res["preimage"], preimage)
+            self.assertEqual(res["latency_ms"], 20)
+            self.assertEqual(res["channel_id"], "0xaabc1234")
+            self.assertEqual(res["channel_balance_ckb"], "361.72")
+            self.assertEqual(calls, ["new_invoice", "send_payment", "get_payment", "list_channels"])
+
+        asyncio.run(_run())
+
 
 if __name__ == "__main__":
     unittest.main()

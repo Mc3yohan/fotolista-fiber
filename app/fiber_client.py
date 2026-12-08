@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import logging
 import secrets
 import time
 from collections import OrderedDict
@@ -15,6 +17,7 @@ from app.ckb_pricing import SHANNONS_PER_CKB, sanitize_url
 from app.l402 import sha256_preimage_hex, strip_0x
 
 MAX_INVOICES = 1000
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -222,12 +225,59 @@ class FiberPaymentClient:
                 "send_payment",
                 [{"invoice": invoice_address}],
             )
+            # fnn v0.10.1 send_payment is asynchronous: initial status is "Created"/"Inflight"
+            # with payment_preimage=null until off-chain TLC settlement transitions it to "Success".
+            deadline = time.perf_counter() + min(self.timeout_seconds, 15.0)
+            while pay_res.get("status") in ("Created", "Inflight") and time.perf_counter() < deadline:
+                await asyncio.sleep(0.05)
+                pay_res = await self._rpc_call(
+                    self.buyer_rpc_url,
+                    "get_payment",
+                    [{"payment_hash": f"0x{clean_hash}"}],
+                )
+            if pay_res.get("status") == "Failed":
+                raise RuntimeError(
+                    f"Live Fiber payment failed: {pay_res.get('failed_error') or 'unknown error'}"
+                )
+            if pay_res.get("status") != "Success":
+                raise RuntimeError(
+                    f"Live Fiber payment did not settle in time (status={pay_res.get('status')})"
+                )
             latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
+            created_hex = pay_res.get("created_at")
+            updated_hex = pay_res.get("last_updated_at")
+            if isinstance(created_hex, str) and isinstance(updated_hex, str):
+                try:
+                    node_ms = int(updated_hex, 16) - int(created_hex, 16)
+                    if node_ms >= 0:
+                        latency_ms = max(1, node_ms)
+                except ValueError:
+                    pass
             preimage_raw = str(pay_res.get("payment_preimage") or "")
             if not preimage_raw:
-                raise RuntimeError("Live Fiber send_payment did not return payment_preimage")
+                raise RuntimeError("Live Fiber get_payment returned Success without payment_preimage")
             fee_raw = pay_res.get("fee", "0x0")
             fee_shannons = int(fee_raw, 16) if isinstance(fee_raw, str) else int(fee_raw or 0)
+            channel_id = "live-pudge-channel"
+            channel_balance_ckb = "live-node"
+            try:
+                chans = await self._rpc_call(self.buyer_rpc_url, "list_channels", [{}])
+                ready = [
+                    c
+                    for c in chans.get("channels", [])
+                    if isinstance(c, dict)
+                    and c.get("state", {}).get("state_name") in ("ChannelReady", "CHANNEL_READY")
+                ]
+                if ready:
+                    channel_id = str(ready[0].get("channel_id") or channel_id)
+                    loc_hex = ready[0].get("local_balance")
+                    if isinstance(loc_hex, str):
+                        loc_ckb = (Decimal(int(loc_hex, 16)) / SHANNONS_PER_CKB).quantize(
+                            Decimal("0.01"), rounding=ROUND_HALF_UP
+                        )
+                        channel_balance_ckb = str(loc_ckb)
+            except Exception as exc:
+                logger.debug("Optional list_channels enrichment failed: %s", exc)
             rec.status = "Paid"
             rec.fee_shannons = fee_shannons
             rec.latency_ms = latency_ms
@@ -239,8 +289,8 @@ class FiberPaymentClient:
                 "amount_shannons": rec.amount_shannons,
                 "fee_shannons": fee_shannons,
                 "latency_ms": latency_ms,
-                "channel_id": "live-pudge-channel",
-                "channel_balance_ckb": "live-node",
+                "channel_id": channel_id,
+                "channel_balance_ckb": channel_balance_ckb,
                 "payments_on_channel": 1,
             }
 
