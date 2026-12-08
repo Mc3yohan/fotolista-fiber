@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: fotolista-fiber
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: FOTOLISTA_L402_SECRET
+        generateValue: true
+      - key: CKB_TESTNET_RPC_URL
+        value: https://testnet.ckb.dev/rpc
+      - key: FIBER_CURRENCY
+        value: Fibt
+      - key: STANDARD_EXPORT_USD
+        value: "0.05"
+      - key: MICRO_EXPORT_USD
+        value: "0.005"
