@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FotoLista · WhatsApp Catalog Studio on Nervos Fiber L402</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #050810;
+      --surface: rgba(15, 23, 42, 0.86);
+      --surface-2: rgba(2, 6, 23, 0.78);
+      --border: rgba(148, 163, 184, 0.20);
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --accent: #10B981;
+      --blue: #38BDF8;
+      --amber: #FBBF24;
+      --red: #FB7185;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; max-width: 100vw; overflow-x: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: 'Montserrat', system-ui, -apple-system, sans-serif;
+      line-height: 1.45;
+    }
+    body::before {
+      content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background:
+        radial-gradient(circle at 86% 8%, rgba(16,185,129,0.20), transparent 44%),
+        radial-gradient(circle at 12% 88%, rgba(37,99,235,0.20), transparent 46%),
+        linear-gradient(rgba(148,163,184,0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148,163,184,0.035) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+    }
+    .wrap { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; padding: 18px 16px 48px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .logo {
+      width: 44px; height: 44px; border-radius: 13px; flex-shrink: 0;
+      background: linear-gradient(135deg, #10B981, #0EA5E9);
+      display: grid; place-items: center; font-weight: 900; font-size: 19px; color: #04101A;
+      box-shadow: 0 10px 26px rgba(16,185,129,0.35);
+    }
+    .brand h1 { font-size: clamp(19px, 3vw, 25px); font-weight: 900; letter-spacing: -0.025em; }
+    .brand p { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .hdr-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pill {
+      font-size: 11px; font-weight: 700; padding: 6px 11px; border-radius: 999px;
+      background: rgba(15,23,42,0.92); border: 1px solid rgba(56,189,248,0.32); color: var(--blue);
+      font-family: 'JetBrains Mono', monospace; white-space: nowrap;
+    }
+    .pill-green { border-color: rgba(52,211,153,0.45); color: #34D399; }
+    .lang-bar { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 3px; gap: 2px; }
+    .lang-btn {
+      border: none; background: transparent; color: var(--muted); font-family: inherit;
+      font-size: 11px; font-weight: 800; padding: 5px 10px; border-radius: 999px; cursor: pointer;
+    }
+    .lang-btn.active { background: #10B981; color: #04101A; }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 20px; margin-bottom: 18px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+    }
+    .hero-h { font-size: clamp(22px, 3.8vw, 35px); font-weight: 900; letter-spacing: -0.025em; line-height: 1.12; margin-bottom: 8px; }
+    .hero-h span { color: #34D399; }
+    .hero-p { font-size: 14px; color: #CBD5E1; max-width: 82ch; margin-bottom: 14px; }
+    .econ-strip {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px;
+    }
+    @media (max-width: 760px) { .econ-strip { grid-template-columns: minmax(0, 1fr); } }
+    .econ-card {
+      background: var(--surface-2); border: 1px solid rgba(148,163,184,0.16);
+      border-radius: 14px; padding: 12px 14px; min-width: 0;
+    }
+    .econ-lbl { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .econ-val { font-family: 'JetBrains Mono', monospace; font-size: 17px; font-weight: 700; margin-top: 4px; color: #34D399; }
+    .econ-val.bad { color: var(--red); }
+    .econ-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .workspace {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 18px; align-items: start;
+    }
+    @media (max-width: 900px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
+
+    .preset-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .btn {
+      appearance: none; border: 1px solid var(--border); border-radius: 12px;
+      background: rgba(30,41,59,0.86); color: var(--text);
+      font-family: inherit; font-weight: 700; font-size: 13px; padding: 10px 14px;
+      cursor: pointer; transition: transform 0.14s ease-out, border-color 0.14s ease-out;
+    }
+    .btn:hover { border-color: rgba(52,211,153,0.7); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.55; cursor: wait; transform: none; }
+    .btn-primary {
+      background: linear-gradient(135deg, #10B981, #059669); border-color: transparent; color: #031510;
+      box-shadow: 0 10px 24px rgba(16,185,129,0.32);
+    }
+    .btn-blue {
+      background: linear-gradient(135deg, #2563EB, #0284C7); border-color: transparent; color: #fff;
+      box-shadow: 0 10px 24px rgba(37,99,235,0.32);
+    }
+    .btn-amber { background: rgba(245,158,11,0.16); border-color: rgba(251,191,36,0.5); color: var(--amber); }
+
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    @media (max-width: 560px) { .form-grid { grid-template-columns: minmax(0, 1fr); } }
+    label.field {
+      display: flex; flex-direction: column; gap: 5px; font-size: 11px; font-weight: 800;
+      color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    input[type="text"], select, input[type="file"] {
+      width: 100%; min-width: 0; padding: 10px 12px; border-radius: 11px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600;
+    }
+    input:focus, select:focus { outline: none; border-color: #34D399; }
+
+    /* Interactive Before / After Comparison Slider */
+    .compare-stage {
+      position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: 460px;
+      border-radius: 16px; overflow: hidden; background: #020617;
+      border: 1px solid var(--border); margin-bottom: 12px;
+    }
+    .compare-stage img {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+      user-select: none; pointer-events: none;
+    }
+    #img-after { clip-path: inset(0 0 0 50%); }
+    .split-line {
+      position: absolute; top: 0; bottom: 0; left: 50%; width: 2px;
+      background: #34D399; box-shadow: 0 0 12px rgba(52,211,153,0.9); pointer-events: none;
+    }
+    .badge-tag {
+      position: absolute; top: 10px; padding: 4px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 800; background: rgba(2,6,23,0.82); border: 1px solid var(--border);
+    }
+    @media (max-width: 480px) {
+      .badge-tag { font-size: 9px; padding: 3px 7px; }
+    }
+    .badge-left { left: 10px; color: #CBD5E1; }
+    .badge-right { right: 10px; color: #34D399; border-color: rgba(52,211,153,0.5); }
+    .slider-wrap { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 12px; color: var(--muted); }
+    .slider-wrap input[type="range"] { flex: 1; accent-color: #10B981; }
+
+    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .l402-box {
+      background: var(--surface-2); border: 1px solid rgba(56,189,248,0.36);
+      border-radius: 16px; padding: 16px; margin-top: 14px;
+    }
+    .l402-grid { display: grid; grid-template-columns: 156px minmax(0, 1fr); gap: 14px; align-items: center; }
+    @media (max-width: 560px) { .l402-grid { grid-template-columns: minmax(0, 1fr); } }
+    .qr-img { width: 150px; height: 150px; border-radius: 12px; background: #fff; padding: 4px; display: block; }
+    .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+    .code-line {
+      background: rgba(15,23,42,0.92); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 10px; font-size: 11px; color: #E2E8F0; overflow-wrap: anywhere; word-break: break-word;
+      margin-top: 6px;
+    }
+    .kv { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(148,163,184,0.08); font-size: 12px; }
+    .kv:last-child { border-bottom: none; }
+    .kv span:first-child { color: var(--muted); }
+    .kv span:last-child { font-family: 'JetBrains Mono', monospace; text-align: right; overflow-wrap: anywhere; }
+
+    .success-box {
+      background: rgba(16,185,129,0.12); border: 1px solid rgba(52,211,153,0.48);
+      border-radius: 16px; padding: 16px; margin-top: 14px;
+    }
+    .hd-result-img {
+      width: 100%; max-width: 340px; border-radius: 14px; border: 1px solid rgba(52,211,153,0.45);
+      display: block; margin: 10px 0;
+    }
+    .ledger-table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid rgba(148,163,184,0.12); white-space: nowrap; }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .hidden { display: none; }
+    footer {
+      margin-top: 20px; padding-top: 14px; border-top: 1px solid rgba(148,163,184,0.14);
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--muted);
+    }
+    footer a { color: var(--blue); text-decoration: none; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo">FL</div>
+        <div>
+          <h1>FotoLista</h1>
+          <p id="t-subtitle">WhatsApp Catalog Studio · Pay $0.05/export via Nervos Fiber L402</p>
+        </div>
+      </div>
+      <div class="hdr-right">
+        <span class="pill" id="pill-tip">CKB Pudge: ...</span>
+        <span class="pill pill-green" id="pill-chan">Channel: ...</span>
+        <div class="lang-bar" role="group" aria-label="Language">
+          <button class="lang-btn active" data-lang="en" type="button">EN</button>
+          <button class="lang-btn" data-lang="es" type="button">ES</button>
+          <button class="lang-btn" data-lang="id" type="button">ID</button>
+        </div>
+      </div>
+    </header>
+
+    <section class="panel">
+      <h2 class="hero-h" id="t-hero">Turn phone photos into <span>WhatsApp-ready catalogs</span> for $0.05 — zero monthly card subscription.</h2>
+      <p class="hero-p" id="t-hero-sub">
+        Built for LATAM &amp; Indonesian UMKM social resellers locked out of $20/mo credit-card SaaS tools. Preview free, then unlock watermark-free 1080px HD exports over a reusable Nervos Fiber Network payment channel using HTTP 402 (L402).
+      </p>
+      <div class="econ-strip">
+        <div class="econ-card">
+          <div class="econ-lbl" id="t-e1-lbl">FotoLista via Fiber L402</div>
+          <div class="econ-val" id="e-fiber-price">$0.05 · ~35 CKB</div>
+          <div class="econ-sub" id="t-e1-sub">Channel fee &lt;$0.0001 · Settles in ms</div>
+        </div>
+        <div class="econ-card">
+          <div class="econ-lbl" id="t-e2-lbl">Sub-Cent Micro-Export</div>
+          <div class="econ-val" id="e-micro-price">$0.005 · ~3.5 CKB</div>
+          <div class="econ-sub" id="t-e2-sub">Same channel · Zero L1 gas per photo</div>
+        </div>
+        <div class="econ-card">
+          <div class="econ-lbl" id="t-e3-lbl">Stripe / Card Minimum on $0.05</div>
+          <div class="econ-val bad">$0.30 (600% fee)</div>
+          <div class="econ-sub" id="t-e3-sub">Economically impossible on cards</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="workspace">
+      <section class="panel">
+        <h3 style="font-size:14px;font-weight:800;margin-bottom:10px;" id="t-step1">1. Pick a Reseller Sample or Upload a Real Photo</h3>
+        <div class="preset-row">
+          <button class="btn" type="button" data-sample="sneaker_ccs">Caracas Sneaker ($45)</button>
+          <button class="btn" type="button" data-sample="dress_bandung">Bandung UMKM Dress (Rp 285k)</button>
+          <button class="btn" type="button" data-sample="bag_bogota">Bogotá Bag ($38)</button>
+        </div>
+
+        <div class="form-grid">
+          <label class="field">
+            <span id="t-lbl-file">Upload Product Photo (JPG/PNG/WEBP)</span>
+            <input id="inp-file" type="file" accept="image/jpeg,image/png,image/webp" />
+          </label>
+          <label class="field">
+            <span id="t-lbl-title">Product Name</span>
+            <input id="inp-title" type="text" value="Urban Runner Pro · Talla 38–43" maxlength="40" />
+          </label>
+          <label class="field">
+            <span id="t-lbl-price">Price Tag</span>
+            <input id="inp-price" type="text" value="$45 USD" maxlength="20" />
+          </label>
+          <label class="field">
+            <span id="t-lbl-handle">WhatsApp / IG Handle</span>
+            <input id="inp-handle" type="text" value="@zapateria.caracas" maxlength="32" />
+          </label>
+          <label class="field">
+            <span id="t-lbl-theme">Studio Backdrop</span>
+            <select id="inp-theme">
+              <option value="dark_oled">Dark OLED Luxury</option>
+              <option value="warm_boutique">Warm Sand Boutique</option>
+              <option value="white_studio">Pure White Studio</option>
+              <option value="mint_umkm">Mint Pastel UMKM</option>
+            </select>
+          </label>
+          <label class="field">
+            <span id="t-lbl-fmt">WhatsApp Format</span>
+            <select id="inp-format">
+              <option value="catalog_1x1">WhatsApp Catalog (1080×1080)</option>
+              <option value="status_9x16">WhatsApp Status / Story (1080×1920)</option>
+            </select>
+          </label>
+        </div>
+
+        <button class="btn btn-primary" id="btn-preview" type="button" style="width:100%;">Generate Free Studio Preview</button>
+      </section>
+
+      <section class="panel">
+        <h3 style="font-size:14px;font-weight:800;margin-bottom:10px;" id="t-step2">2. Free Before/After Preview &amp; L402 Instant Unlock</h3>
+        <div class="compare-stage">
+          <img id="img-before" alt="Original reseller phone photo" />
+          <img id="img-after" alt="FotoLista studio preview" />
+          <div class="split-line" id="split-line"></div>
+          <span class="badge-tag badge-left" id="t-before">RAW PHONE PHOTO</span>
+          <span class="badge-tag badge-right" id="t-after">STUDIO PREVIEW (FREE)</span>
+        </div>
+        <div class="slider-wrap">
+          <span>Before</span>
+          <input id="split-range" type="range" min="0" max="100" value="50" aria-label="Before and after comparison" />
+          <span>After</span>
+        </div>
+
+        <div class="cta-row">
+          <button class="btn btn-primary" id="btn-export-hd" type="button">Unlock Clean HD ($0.05 · L402)</button>
+          <button class="btn btn-blue" id="btn-export-micro" type="button">Sub-Cent Thumb ($0.005 · L402)</button>
+        </div>
+
+        <div class="l402-box hidden" id="l402-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+            <strong style="font-size:13px;color:var(--blue);" id="l402-heading">HTTP 402 Payment Required · Fiber L402 Challenge</strong>
+            <span class="pill" id="l402-mode-pill">demo_channel_simulator</span>
+          </div>
+          <div class="l402-grid">
+            <img id="l402-qr" class="qr-img" alt="Fiber Invoice QR Code" />
+            <div>
+              <div class="kv"><span>Amount</span><span id="c-amt">—</span></div>
+              <div class="kv"><span>Shannons</span><span id="c-shan">—</span></div>
+              <div class="kv"><span>CKB Pudge Tip</span><span id="c-tip">—</span></div>
+              <div class="kv"><span>Payment Hash</span><span id="c-hash">—</span></div>
+              <div class="code-line mono" id="c-header">—</div>
+            </div>
+          </div>
+          <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <button class="btn btn-primary" id="btn-pay-fiber" type="button">Pay via Demo Fiber Channel &amp; Unlock</button>
+          </div>
+          <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <input id="inp-ext-preimage" type="text" placeholder="Or paste 64-hex preimage from external Fiber wallet" style="flex:1;min-width:180px;font-family:'JetBrains Mono',monospace;font-size:11px;" />
+            <button class="btn" id="btn-unlock-preimage" type="button">Verify Preimage</button>
+          </div>
+        </div>
+
+        <div class="success-box hidden" id="success-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="color:#34D399;font-size:14px;" id="s-title">HTTP 200 OK · Preimage Verified · Clean HD Unlocked!</strong>
+            <span class="pill pill-green" id="s-meta">—</span>
+          </div>
+          <img id="hd-img" class="hd-result-img" alt="Unlocked watermark-free HD catalog photo" />
+          <div class="code-line mono" id="s-proof">—</div>
+          <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;">
+            <a class="btn btn-primary" id="btn-dl-img" download="fotolista_hd.jpg" href="#">Download Clean HD JPEG</a>
+            <button class="btn btn-amber" id="btn-recover" type="button">Test Reconnect Recovery (Zero Double Charge)</button>
+            <button class="btn" id="btn-dl-rcpt" type="button">Download SHA-256 Receipt (.json)</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+        <div>
+          <h3 style="font-size:15px;font-weight:800;" id="t-ledger-title">Reusable Fiber Channel Settlement Ledger</h3>
+          <p style="font-size:12px;color:var(--muted);" id="ledger-summary">Every consecutive export settles over the same Fiber channel without on-chain L1 fees.</p>
+        </div>
+        <a class="btn" href="/api/ledger.csv" download="fotolista_fiber_ledger.csv">Export CSV Ledger</a>
+      </div>
+      <div class="ledger-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Receipt</th>
+              <th>Product</th>
+              <th>Tier</th>
+              <th>USD / CKB</th>
+              <th>Fee (Shannons)</th>
+              <th>Latency</th>
+              <th>Mode</th>
+            </tr>
+          </thead>
+          <tbody id="ledger-body">
+            <tr><td colspan="7" style="color:var(--muted);">No exports unlocked yet — click Unlock Clean HD ($0.05) or Sub-Cent Thumb ($0.005) above.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      <div>Built for <strong>Show Me the Use Case: Nervos Fiber Network Product Hackathon</strong> · Real HTTP 402 (L402) + Live CKB Pudge Testnet RPC</div>
+      <div class="mono">GET /api/jobs/{id}/export (402→200) · POST /api/fiber/demo-pay</div>
+    </footer>
+  </div>
+
+  <script>
+    const I18N = {
+      en: {
+        subtitle: "WhatsApp Catalog Studio · Pay $0.05/export via Nervos Fiber L402",
+        hero: "Turn phone photos into WhatsApp-ready catalogs for $0.05 — zero monthly card subscription.",
+        heroSub: "Built for LATAM & Indonesian UMKM social resellers locked out of $20/mo credit-card SaaS tools. Preview free, then unlock watermark-free 1080px HD exports over a reusable Nervos Fiber Network payment channel using HTTP 402 (L402).",
+        step1: "1. Pick a Reseller Sample or Upload a Real Photo",
+        step2: "2. Free Before/After Preview & L402 Instant Unlock",
+        btnPreview: "Generate Free Studio Preview",
+        btnHd: "Unlock Clean HD ($0.05 · L402)",
+        btnMicro: "Sub-Cent Thumb ($0.005 · L402)",
+        btnPay: "Pay via Reusable Fiber Channel & Unlock",
+        ledgerTitle: "Reusable Fiber Channel Settlement Ledger"
+      },
+      es: {
+        subtitle: "Estudio de Catálogo WhatsApp · Paga $0.05/foto vía Nervos Fiber L402",
+        hero: "Convierte fotos de tu celular en catálogo de WhatsApp por $0.05 — sin tarjeta ni mensualidad.",
+        heroSub: "Diseñado para vendedoras de ropa y emprendedoras en Venezuela/LATAM sin tarjeta internacional para suscripciones de $20/mes. Vista previa gratis y descarga HD sin marca de agua por un canal reutilizable de Fiber Network (HTTP 402).",
+        step1: "1. Elige una muestra real o sube la foto de tu prenda",
+        step2: "2. Antes/Después Gratis y Desbloqueo Instantáneo L402",
+        btnPreview: "Generar Vista Previa Gratis",
+        btnHd: "Desbloquear HD Limpio ($0.05 · L402)",
+        btnMicro: "Miniatura Sub-Centavo ($0.005 · L402)",
+        btnPay: "Pagar por Canal Fiber y Desbloquear",
+        ledgerTitle: "Libro de Cobros en Canal Reutilizable Fiber"
+      },
+      id: {
+        subtitle: "Studio Katalog WhatsApp UMKM · Bayar $0.05/foto via Nervos Fiber L402",
+        hero: "Ubah foto HP menjadi katalog WhatsApp siap jual hanya $0.05 — tanpa langganan kartu kredit.",
+        heroSub: "Dibuat untuk penjual UMKM fashion di Bandung/Jakarta & LATAM tanpa kartu kredit internasional $20/bulan. Pratinjau gratis, lalu buka ekspor HD 1080px bebas watermark melalui kanal Fiber Network (HTTP 402).",
+        step1: "1. Pilih Contoh Produk UMKM atau Unggah Foto Asli",
+        step2: "2. Pratinjau Sebelum/Sesudah Gratis & Buka via L402",
+        btnPreview: "Buat Pratinjau Studio Gratis",
+        btnHd: "Buka Ekspor HD Bersih ($0.05 · L402)",
+        btnMicro: "Thumbnail Sub-Sen ($0.005 · L402)",
+        btnPay: "Bayar via Kanal Fiber & Buka Foto",
+        ledgerTitle: "Buku Besar Pembayaran Kanal Fiber"
+      }
+    };
+
+    const SAMPLES = {
+      sneaker_ccs: { title: "Urban Runner Pro · Talla 38–43", price: "$45 USD", handle: "@zapateria.caracas", theme: "dark_oled" },
+      dress_bandung: { title: "Kebayak Linen Dress · All Size", price: "Rp 285.000", handle: "@bandung.butik.umkm", theme: "warm_boutique" },
+      bag_bogota: { title: "Bolso Cuero Artesanal · Envío Hoy", price: "$38 USD", handle: "@cuero.latam", theme: "white_studio" }
+    };
+
+    let currentSample = "sneaker_ccs";
+    let currentJob = null;
+    let currentChallenge = null;
+    let lastL402Auth = null;
+    let lastTier = "hd_export";
+    let lastReceiptId = null;
+    let activeSeq = 0;
+
+    function setLang(code) {
+      const t = I18N[code] || I18N.en;
+      document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === code));
+      document.getElementById('t-subtitle').textContent = t.subtitle;
+      document.getElementById('t-hero').textContent = t.hero;
+      document.getElementById('t-hero-sub').textContent = t.heroSub;
+      document.getElementById('t-step1').textContent = t.step1;
+      document.getElementById('t-step2').textContent = t.step2;
+      document.getElementById('btn-preview').textContent = t.btnPreview;
+      document.getElementById('btn-export-hd').textContent = t.btnHd;
+      document.getElementById('btn-export-micro').textContent = t.btnMicro;
+      document.getElementById('btn-pay-fiber').textContent = t.btnPay;
+      document.getElementById('t-ledger-title').textContent = t.ledgerTitle;
+    }
+
+    async function refreshHealthAndLedger() {
+      try {
+        const [hResp, lResp] = await Promise.all([fetch('/api/health'), fetch('/api/ledger')]);
+        const h = await hResp.json();
+        const l = await lResp.json();
+        const tip = h.ckb_network && h.ckb_network.ckb_testnet_tip_block
+          ? '#' + h.ckb_network.ckb_testnet_tip_block.toLocaleString('en-US')
+          : 'offline';
+        document.getElementById('pill-tip').textContent = `CKB Pudge ${tip} · $${h.ckb_network.ckb_usd_price}`;
+        const isSim = h.fiber.fiber_mode === 'demo_channel_simulator';
+        const bal = isSim
+          ? `Demo Sim: ${h.fiber.demo_channel_balance_ckb} CKB (${h.fiber.demo_payments_count} tx)`
+          : `Live Fiber Node (${h.fiber.channel_count || 0} ch)`;
+        document.getElementById('pill-chan').textContent = bal;
+
+        const tbody = document.getElementById('ledger-body');
+        tbody.replaceChildren();
+        if (!l.receipts.length) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 7;
+          td.style.color = '#94A3B8';
+          td.textContent = 'No exports unlocked yet — click Unlock Clean HD ($0.05) or Sub-Cent Thumb ($0.005) above.';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+        } else {
+          const modeLabel = isSim ? '[Simulated Demo Channel]' : '[Live Fiber RPC]';
+          document.getElementById('ledger-summary').textContent =
+            `${modeLabel} ${l.exports_unlocked} exports settled on reused channel · Total $${l.total_volume_usd} USD (Stripe card minimums would have cost $${l.equivalent_stripe_min_fees_usd} USD!)`;
+          l.receipts.forEach(r => {
+            const tr = document.createElement('tr');
+            [
+              r.receipt_id,
+              r.product_title,
+              r.tier,
+              `$${r.amount_usd} (${r.amount_ckb} CKB)`,
+              String(r.fee_shannons),
+              `${r.latency_ms} ms`,
+              r.fiber_mode
+            ].forEach(val => {
+              const td = document.createElement('td');
+              td.className = 'mono';
+              td.textContent = val;
+              tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+          });
+        }
+      } catch (e) {}
+    }
+
+    async function createPreview() {
+      const seq = ++activeSeq;
+      const btn = document.getElementById('btn-preview');
+      btn.disabled = true;
+      try {
+        const fd = new FormData();
+        fd.append('product_title', document.getElementById('inp-title').value);
+        fd.append('price_label', document.getElementById('inp-price').value);
+        fd.append('store_handle', document.getElementById('inp-handle').value);
+        fd.append('theme', document.getElementById('inp-theme').value);
+        fd.append('export_format', document.getElementById('inp-format').value);
+        const fileInput = document.getElementById('inp-file');
+        if (fileInput.files && fileInput.files.length > 0) {
+          fd.append('file', fileInput.files[0]);
+        } else {
+          fd.append('sample_id', currentSample);
+        }
+        const resp = await fetch('/api/jobs', { method: 'POST', body: fd });
+        const data = await resp.json();
+        if (seq !== activeSeq) return;
+        if (!resp.ok) throw new Error(data.detail || 'Preview failed');
+        currentJob = data;
+        currentChallenge = null;
+        lastL402Auth = null;
+        document.getElementById('img-before').src = data.original_preview_b64;
+        document.getElementById('img-after').src = data.studio_preview_b64;
+        document.getElementById('e-fiber-price').textContent = `$${data.standard_usd} · ${data.standard_ckb} CKB`;
+        document.getElementById('e-micro-price').textContent = `$${data.micro_usd} · ${data.micro_ckb} CKB`;
+        document.getElementById('l402-box').classList.add('hidden');
+        document.getElementById('success-box').classList.add('hidden');
+      } catch (err) {
+        alert('Error: ' + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function requestExportChallenge(tier) {
+      if (!currentJob) await createPreview();
+      if (!currentJob) return;
+      const seq = ++activeSeq;
+      const jobId = currentJob.job_id;
+      lastTier = tier;
+      const resp = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/export?tier=${encodeURIComponent(tier)}`);
+      const data = await resp.json();
+      if (seq !== activeSeq) return;
+      if (resp.status !== 402) {
+        alert('Expected HTTP 402 challenge, got HTTP ' + resp.status);
+        return;
+      }
+      currentChallenge = data;
+      document.getElementById('l402-box').classList.remove('hidden');
+      document.getElementById('success-box').classList.add('hidden');
+      document.getElementById('l402-mode-pill').textContent = data.fiber_mode;
+      document.getElementById('l402-qr').src = data.qr_data_url;
+      document.getElementById('c-amt').textContent = `$${data.amount_usd} USD (${data.amount_ckb} CKB)`;
+      document.getElementById('c-shan').textContent = String(data.amount_shannons);
+      document.getElementById('c-tip').textContent = data.ckb_testnet_tip_block ? '#' + data.ckb_testnet_tip_block : 'N/A';
+      document.getElementById('c-hash').textContent = data.payment_hash.slice(0, 20) + '...';
+      document.getElementById('c-header').textContent =
+        `HTTP 402 Payment Required · WWW-Authenticate: L402 macaroon="${data.macaroon.slice(0, 22)}...", invoice="${data.invoice.slice(0, 26)}..."`;
+    }
+
+    async function payAndUnlock() {
+      if (!currentChallenge || !currentJob) return;
+      const seq = ++activeSeq;
+      const jobId = currentJob.job_id;
+      const challenge = currentChallenge;
+      const tier = challenge.tier || lastTier;
+      const btn = document.getElementById('btn-pay-fiber');
+      btn.disabled = true;
+      try {
+        const payResp = await fetch('/api/fiber/demo-pay', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            job_id: jobId,
+            invoice: challenge.invoice,
+            payment_hash: challenge.payment_hash
+          })
+        });
+        const payData = await payResp.json();
+        if (seq !== activeSeq) return;
+        if (!payResp.ok) throw new Error(payData.detail || 'Fiber payment failed');
+
+        const authHeader = `L402 ${challenge.macaroon}:${payData.preimage}`;
+        lastL402Auth = { jobId, authHeader, tier };
+        await fetchUnlockedWithAuth(jobId, authHeader, tier, seq);
+      } catch (err) {
+        if (seq === activeSeq) alert('Payment error: ' + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function fetchUnlockedWithAuth(jobId, authHeader, tier, seq) {
+      const resp = await fetch(
+        `/api/jobs/${encodeURIComponent(jobId)}/export?tier=${encodeURIComponent(tier)}`,
+        { headers: { Authorization: authHeader } }
+      );
+      const rcpt = await resp.json();
+      if (seq !== undefined && seq !== activeSeq) return;
+      if (!resp.ok) throw new Error(rcpt.detail || 'L402 verification failed');
+
+      lastReceiptId = rcpt.receipt_id;
+      document.getElementById('success-box').classList.remove('hidden');
+      document.getElementById('s-title').textContent = rcpt.recovered_without_double_charge
+        ? 'HTTP 200 OK · Reconnect Recovered (Zero Double Charge!)'
+        : 'HTTP 200 OK · Preimage Verified · Clean HD Unlocked!';
+      document.getElementById('s-meta').textContent = `${rcpt.latency_ms}ms · fee ${rcpt.fee_shannons} shannons`;
+      document.getElementById('hd-img').src = rcpt.hd_image_b64;
+      const dl = document.getElementById('btn-dl-img');
+      dl.href = rcpt.hd_image_b64;
+      dl.download = rcpt.filename;
+      document.getElementById('s-proof').textContent =
+        `${rcpt.receipt_id} · sha256:${rcpt.receipt_sha256.slice(0, 18)}... · macaroon:${rcpt.macaroon_verified} · preimage:${rcpt.preimage_verified} · mode:${rcpt.fiber_mode}`;
+      await refreshHealthAndLedger();
+    }
+
+    document.getElementById('split-range').addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      document.getElementById('img-after').style.clipPath = `inset(0 0 0 ${v}%)`;
+      document.getElementById('split-line').style.left = `${v}%`;
+    });
+
+    document.querySelectorAll('.lang-btn').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
+    document.querySelectorAll('[data-sample]').forEach(b => b.addEventListener('click', () => {
+      currentSample = b.dataset.sample;
+      const s = SAMPLES[currentSample];
+      document.getElementById('inp-file').value = '';
+      document.getElementById('inp-title').value = s.title;
+      document.getElementById('inp-price').value = s.price;
+      document.getElementById('inp-handle').value = s.handle;
+      document.getElementById('inp-theme').value = s.theme;
+      createPreview();
+    }));
+
+    document.getElementById('btn-preview').addEventListener('click', createPreview);
+    document.getElementById('btn-export-hd').addEventListener('click', () => requestExportChallenge('hd_export'));
+    document.getElementById('btn-export-micro').addEventListener('click', () => requestExportChallenge('subcent_thumb'));
+    document.getElementById('btn-pay-fiber').addEventListener('click', payAndUnlock);
+    document.getElementById('btn-unlock-preimage').addEventListener('click', async () => {
+      if (!currentChallenge || !currentJob) return;
+      const pre = document.getElementById('inp-ext-preimage').value.trim();
+      if (!pre) return;
+      const seq = ++activeSeq;
+      const authHeader = `L402 ${currentChallenge.macaroon}:${pre}`;
+      lastL402Auth = { jobId: currentJob.job_id, authHeader, tier: currentChallenge.tier || lastTier };
+      try {
+        await fetchUnlockedWithAuth(currentJob.job_id, authHeader, currentChallenge.tier || lastTier, seq);
+      } catch (err) {
+        alert('Verification error: ' + err.message);
+      }
+    });
+    document.getElementById('btn-recover').addEventListener('click', () => {
+      if (lastL402Auth) fetchUnlockedWithAuth(lastL402Auth.jobId, lastL402Auth.authHeader, lastL402Auth.tier, ++activeSeq);
+    });
+    document.getElementById('btn-dl-rcpt').addEventListener('click', () => {
+      if (lastReceiptId) window.location.href = '/api/receipt/' + encodeURIComponent(lastReceiptId);
+    });
+
+    // Boot cleanly with live CKB Pudge stats + first reseller sample preview
+    refreshHealthAndLedger();
+    createPreview();
+  </script>
+</body>
+</html>
