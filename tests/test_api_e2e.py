@@ -176,6 +176,10 @@ class TestFotoListaL402EndToEnd(unittest.TestCase):
             enable_server_buyer_demo=False,
         )
         live_client = TestClient(create_app(settings=live_cfg, ckb_client=FakeCkbClient()))  # type: ignore[arg-type]
+        demo_health = self.client.get("/api/health").json()
+        self.assertTrue(demo_health["fiber"]["server_buyer_demo_enabled"])
+        live_health = live_client.get("/api/health").json()
+        self.assertFalse(live_health["fiber"]["server_buyer_demo_enabled"])
         j2 = live_client.post("/api/jobs", data={"sample_id": "sneaker_ccs"}).json()
         blocked = live_client.post(
             "/api/fiber/demo-pay",

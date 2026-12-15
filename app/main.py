@@ -137,6 +137,9 @@ def create_app(
     async def health() -> dict[str, Any]:
         quote = await ckb.get_live_quote()
         node = await fiber.get_node_status()
+        node["server_buyer_demo_enabled"] = (not fiber.is_live_rpc) or bool(
+            cfg.enable_server_buyer_demo and cfg.demo_buyer_token
+        )
         return {
             "status": "ok",
             "app": "FotoLista · Fiber Network L402",

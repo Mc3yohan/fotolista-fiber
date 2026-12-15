@@ -317,6 +317,8 @@
           </div>
           <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
             <button class="btn btn-primary" id="btn-pay-fiber" type="button">Pay via Demo Fiber Channel &amp; Unlock</button>
+            <button class="btn" id="btn-copy-inv" type="button">Copy Fiber Invoice</button>
+            <span class="mono hidden" id="live-pay-hint" style="font-size:11px;color:var(--green);">Pay via your Fiber wallet (fnn-cli send_payment), then paste the 64-hex preimage below.</span>
           </div>
           <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
             <input id="inp-ext-preimage" type="text" placeholder="Or paste 64-hex preimage from external Fiber wallet" style="flex:1;min-width:180px;font-family:'JetBrains Mono',monospace;font-size:11px;" />
@@ -443,11 +445,14 @@
       document.getElementById('t-ledger-title').textContent = t.ledgerTitle;
     }
 
+    let serverBuyerDemoEnabled = true;
+
     async function refreshHealthAndLedger() {
       try {
         const [hResp, lResp] = await Promise.all([fetch('/api/health'), fetch('/api/ledger')]);
         const h = await hResp.json();
         const l = await lResp.json();
+        serverBuyerDemoEnabled = Boolean(h.fiber && h.fiber.server_buyer_demo_enabled);
         const tip = h.ckb_network && h.ckb_network.ckb_testnet_tip_block
           ? '#' + h.ckb_network.ckb_testnet_tip_block.toLocaleString('en-US')
           : 'offline';
@@ -480,7 +485,7 @@
               r.tier,
               `$${r.amount_usd} (${r.amount_ckb} CKB)`,
               String(r.fee_shannons),
-              `${r.latency_ms} ms`,
+              r.latency_ms > 0 ? `${r.latency_ms} ms` : 'external',
               r.fiber_mode
             ].forEach(val => {
               const td = document.createElement('td');
@@ -491,7 +496,9 @@
             tbody.appendChild(tr);
           });
         }
-      } catch (e) {}
+      } catch (e) {
+        console.warn('Health/ledger refresh failed:', e);
+      }
     }
 
     async function createPreview() {
@@ -548,6 +555,9 @@
       document.getElementById('l402-box').classList.remove('hidden');
       document.getElementById('success-box').classList.add('hidden');
       document.getElementById('l402-mode-pill').textContent = data.fiber_mode;
+      const showDemoPay = data.fiber_mode !== 'live_fiber_rpc' || serverBuyerDemoEnabled;
+      document.getElementById('btn-pay-fiber').classList.toggle('hidden', !showDemoPay);
+      document.getElementById('live-pay-hint').classList.toggle('hidden', showDemoPay);
       document.getElementById('l402-qr').src = data.qr_data_url;
       document.getElementById('c-amt').textContent = `$${data.amount_usd} USD (${data.amount_ckb} CKB)`;
       document.getElementById('c-shan').textContent = String(data.amount_shannons);
@@ -603,7 +613,9 @@
       document.getElementById('s-title').textContent = rcpt.recovered_without_double_charge
         ? 'HTTP 200 OK · Reconnect Recovered (Zero Double Charge!)'
         : 'HTTP 200 OK · Preimage Verified · Clean HD Unlocked!';
-      document.getElementById('s-meta').textContent = `${rcpt.latency_ms}ms · fee ${rcpt.fee_shannons} shannons`;
+      document.getElementById('s-meta').textContent = rcpt.latency_ms > 0
+        ? `${rcpt.latency_ms}ms · fee ${rcpt.fee_shannons} shannons`
+        : `external Fiber wallet · fee ${rcpt.fee_shannons} shannons`;
       document.getElementById('hd-img').src = rcpt.hd_image_b64;
       const dl = document.getElementById('btn-dl-img');
       dl.href = rcpt.hd_image_b64;
@@ -635,6 +647,18 @@
     document.getElementById('btn-export-hd').addEventListener('click', () => requestExportChallenge('hd_export'));
     document.getElementById('btn-export-micro').addEventListener('click', () => requestExportChallenge('subcent_thumb'));
     document.getElementById('btn-pay-fiber').addEventListener('click', payAndUnlock);
+    document.getElementById('btn-copy-inv').addEventListener('click', async () => {
+      if (!currentChallenge || !currentChallenge.invoice) return;
+      const btn = document.getElementById('btn-copy-inv');
+      try {
+        await navigator.clipboard.writeText(currentChallenge.invoice);
+        const orig = btn.textContent;
+        btn.textContent = 'Invoice Copied!';
+        setTimeout(() => { btn.textContent = orig; }, 1600);
+      } catch (err) {
+        window.prompt('Copy Fiber invoice:', currentChallenge.invoice);
+      }
+    });
     document.getElementById('btn-unlock-preimage').addEventListener('click', async () => {
       if (!currentChallenge || !currentJob) return;
       const pre = document.getElementById('inp-ext-preimage').value.trim();
