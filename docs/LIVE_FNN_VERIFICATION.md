@@ -16,7 +16,7 @@ Reseller Phone (EN/ES/ID)         FotoLista FastAPI + Pillow              Mercha
         |<-- HTTP 402 + WWW-Authenticate:     |                                        |
         |    L402 macaroon + QR + fibt... ----|                                        |
         |                                     |                                        |
-        |== 3. External Buyer fnn v0.10.1 pays fibt... over reused 500 CKB channel ===>| (16-34 ms, 0 fee)
+        |== 3. External Buyer fnn v0.10.1 pays fibt... over reused 500 CKB channel ===>| (13-34 ms, 0 fee)
         |<== Reveals 32-byte preimage (SHA-256(preimage) == payment_hash) =============|
         |                                     |                                        |
         |-- 4. GET /export + Auth: L402 ----->| Verify HMAC macaroon + expiry +        |

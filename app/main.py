@@ -120,7 +120,7 @@ def create_app(
 
     app = FastAPI(
         title="FotoLista · Fiber Network L402 Photo Studio",
-        version="1.2.0",
+        version="2.0.0",
         description=(
             "Pay-per-export ($0.05 HD / $0.005 sub-cent thumb) WhatsApp Catalog photo studio "
             "for LATAM & Indonesian UMKM social resellers, powered by Nervos Fiber Network L402."

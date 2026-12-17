@@ -37,7 +37,7 @@ Millions of independent fashion, footwear, and beauty resellers across **Venezue
 ### Editorial Light Mode · Direct-Manipulation Before/After Handle + Live HTTP 402 (`L402`) Checkout (`1440×900`)
 ![FotoLista Desktop L402](assets/desktop_studio_l402.png)
 
-### Dark Mode · Expanded Advanced Studio, Unlocked Clean Export & Collapsed Protocol Inspector Ledger
+### Dark Mode · Expanded Advanced Studio, Unlocked Clean Export & Collapsible Protocol Inspector Ledger
 ![FotoLista Unlocked & Ledger](assets/desktop_unlocked_ledger.png)
 
 ### Mobile Portrait (`375×812`, `0px` Overflow) — Bahasa Indonesia UMKM Mode

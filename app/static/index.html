@@ -207,6 +207,7 @@
     .upload-trigger:hover { background: var(--btn-bg-hover); }
     .upload-trigger:active { transform: scale(0.98); }
     .upload-trigger svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .source-row:has(#inp-file:focus-visible) .upload-trigger { outline: 2px solid var(--accent); outline-offset: 2px; }
     .sr-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
     .samples-strip {
@@ -776,12 +777,12 @@
 
             <div class="opt-row">
               <span class="opt-lbl"><span id="t-lbl-enhance">Lighting &amp; color fix</span><span id="val-enhance">75%</span></span>
-              <input id="inp-enhance" type="range" min="0" max="100" step="5" value="75" />
+              <input id="inp-enhance" type="range" min="0" max="100" step="5" value="75" aria-labelledby="t-lbl-enhance" />
             </div>
 
             <div class="opt-row">
               <span class="opt-lbl"><span id="t-lbl-bokeh">Background softening</span><span id="val-bokeh">55%</span></span>
-              <input id="inp-bokeh" type="range" min="0" max="100" step="5" value="55" />
+              <input id="inp-bokeh" type="range" min="0" max="100" step="5" value="55" aria-labelledby="t-lbl-bokeh" />
             </div>
           </div>
         </details>
@@ -814,7 +815,7 @@
             Pay with your Fiber wallet (fnn-cli send_payment), then paste the 64-hex preimage below.
           </div>
           <div class="ext-pay-row">
-            <input id="inp-ext-preimage" type="text" placeholder="Paste 64-hex preimage from external Fiber wallet" />
+            <input id="inp-ext-preimage" type="text" aria-label="64-hex payment preimage from external Fiber wallet" placeholder="Paste 64-hex preimage from external Fiber wallet" />
             <button class="btn" id="btn-unlock-preimage" type="button">Verify</button>
           </div>
         </div>
@@ -1351,6 +1352,7 @@
     }
 
     async function createPreview() {
+      clearTimeout(state.debounceTimer);
       const seq = ++state.activeSeq;
       setCheckoutEnabled(false);
       showError("studio-error", "");

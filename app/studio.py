@@ -68,7 +68,7 @@ SAMPLE_CATALOG: dict[str, dict[str, str]] = {
         "title": "Urban Runner Pro · Talla 38–43",
         "price_label": "$45 USD",
         "store_handle": "@zapateria.caracas",
-        "theme": "dark_oled",
+        "theme": "white_studio",
         "region": "Caracas, Venezuela",
     },
     "dress_bandung": {
