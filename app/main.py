@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import csv
 import hmac
 import io
@@ -34,13 +35,15 @@ from app.studio import (
     generate_sample_raw_photo,
     make_original_preview,
     make_qr_data_url,
+    normalize_upload_bytes,
     render_studio_catalog_image,
     to_data_url_jpeg,
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-MAX_JOBS = 200
-MAX_RECEIPTS = 500
+MAX_JOBS = 40
+MAX_RECEIPTS = 100
+MAX_CACHED_HD = 12
 CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
@@ -102,6 +105,7 @@ def create_app(
 
     jobs_store: OrderedDict[str, PhotoJob] = OrderedDict()
     receipts_store: OrderedDict[str, ExportReceipt] = OrderedDict()
+    hd_image_cache: OrderedDict[str, str] = OrderedDict()
     # Map (job_id, tier, payment_hash) -> receipt_id to prove idempotent recovery with zero double charge
     settled_index: dict[tuple[str, str, str], str] = {}
 
@@ -120,11 +124,17 @@ def create_app(
         while len(jobs_store) > MAX_JOBS:
             jobs_store.popitem(last=False)
 
-    def _put_receipt(rcpt: ExportReceipt) -> None:
-        receipts_store[rcpt.receipt_id] = rcpt
-        receipts_store.move_to_end(rcpt.receipt_id)
+    def _put_receipt(rcpt: ExportReceipt, hd_b64: str) -> None:
+        compact = rcpt.model_copy(update={"hd_image_b64": ""})
+        receipts_store[compact.receipt_id] = compact
+        receipts_store.move_to_end(compact.receipt_id)
+        hd_image_cache[compact.receipt_id] = hd_b64
+        hd_image_cache.move_to_end(compact.receipt_id)
+        while len(hd_image_cache) > MAX_CACHED_HD:
+            hd_image_cache.popitem(last=False)
         while len(receipts_store) > MAX_RECEIPTS:
             old_id, _ = receipts_store.popitem(last=False)
+            hd_image_cache.pop(old_id, None)
             stale_keys = [k for k, v in settled_index.items() if v == old_id]
             for k in stale_keys:
                 settled_index.pop(k, None)
@@ -132,6 +142,10 @@ def create_app(
     @app.get("/", include_in_schema=False)
     async def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
+
+    @app.get("/healthz", include_in_schema=False)
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
 
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
@@ -173,15 +187,19 @@ def create_app(
             raw_bytes = generate_sample_raw_photo("sneaker_ccs")
 
         try:
-            orig_preview = make_original_preview(raw_bytes)
-            studio_preview = render_studio_catalog_image(
-                raw_bytes,
-                product_title=product_title,
-                price_label=price_label,
-                store_handle=store_handle,
-                theme=theme,
-                export_format=export_format,
-                watermarked=True,
+            normalized_bytes = await asyncio.to_thread(normalize_upload_bytes, raw_bytes)
+            orig_preview, studio_preview = await asyncio.gather(
+                asyncio.to_thread(make_original_preview, normalized_bytes, export_format=export_format),
+                asyncio.to_thread(
+                    render_studio_catalog_image,
+                    normalized_bytes,
+                    product_title=product_title,
+                    price_label=price_label,
+                    store_handle=store_handle,
+                    theme=theme,
+                    export_format=export_format,
+                    watermarked=True,
+                ),
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -195,7 +213,7 @@ def create_app(
         created_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         job = PhotoJob(
             job_id=job_id,
-            raw_bytes=raw_bytes,
+            raw_bytes=normalized_bytes,
             product_title=product_title[:40],
             price_label=price_label[:20],
             store_handle=store_handle[:32],
@@ -233,18 +251,24 @@ def create_app(
         if not job:
             raise HTTPException(status_code=404, detail="Photo job not found or expired")
 
-        quote = await ckb.get_live_quote()
-        ckb_rate = Decimal(quote.ckb_usd_price)
         usd_price = cfg.standard_export_usd if tier == "hd_export" else cfg.micro_export_usd
-        amount_ckb, amount_shannons = usd_to_ckb_and_shannons(usd_price, ckb_rate)
 
         # 1. No Authorization header -> Issue authentic HTTP 402 L402 Payment Challenge
         if not authorization:
-            inv = await fiber.create_invoice(
-                amount_shannons=amount_shannons,
-                description=f"FotoLista {tier} ({job.job_id}): {job.product_title}",
-                expiry_seconds=cfg.invoice_expiry_seconds,
-            )
+            quote = await ckb.get_live_quote()
+            ckb_rate = Decimal(quote.ckb_usd_price)
+            amount_ckb, amount_shannons = usd_to_ckb_and_shannons(usd_price, ckb_rate)
+            try:
+                inv = await fiber.create_invoice(
+                    amount_shannons=amount_shannons,
+                    description=f"FotoLista {tier} ({job.job_id}): {job.product_title}",
+                    expiry_seconds=cfg.invoice_expiry_seconds,
+                )
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=502,
+                    detail="Failed to create Fiber Network invoice from configured fnn RPC node.",
+                ) from exc
             mac = macaroons.mint(
                 MacaroonClaims(
                     job_id=job.job_id,
@@ -300,7 +324,10 @@ def create_app(
                 detail=f"L402 macaroon tier '{claims.tier}' does not match requested tier '{tier}'",
             )
 
-        settled_ok, inv_rec = await fiber.verify_invoice_settled(claims.payment_hash)
+        settled_ok, inv_rec = await fiber.verify_invoice_settled(
+            claims.payment_hash,
+            expected_shannons=claims.amount_shannons,
+        )
         if not settled_ok:
             raise HTTPException(
                 status_code=402,
@@ -311,14 +338,32 @@ def create_app(
         idx_key = (job.job_id, tier, claims.payment_hash)
         if idx_key in settled_index and settled_index[idx_key] in receipts_store:
             existing = receipts_store[settled_index[idx_key]]
-            recovered = existing.model_copy(update={"recovered_without_double_charge": True})
+            cached_img = hd_image_cache.get(existing.receipt_id)
+            if not cached_img:
+                re_bytes = await asyncio.to_thread(
+                    render_studio_catalog_image,
+                    job.raw_bytes,
+                    product_title=job.product_title,
+                    price_label=job.price_label,
+                    store_handle=job.store_handle,
+                    theme=job.theme,
+                    export_format=job.export_format,
+                    watermarked=False,
+                    tier=tier,
+                )
+                cached_img = to_data_url_jpeg(re_bytes)
+                hd_image_cache[existing.receipt_id] = cached_img
+            recovered = existing.model_copy(
+                update={"recovered_without_double_charge": True, "hd_image_b64": cached_img}
+            )
             return JSONResponse(
                 status_code=200,
                 content=recovered.model_dump(mode="json"),
                 headers={"X-L402-Receipt-SHA256": recovered.receipt_sha256},
             )
 
-        hd_bytes = render_studio_catalog_image(
+        hd_bytes = await asyncio.to_thread(
+            render_studio_catalog_image,
             job.raw_bytes,
             product_title=job.product_title,
             price_label=job.price_label,
@@ -328,12 +373,15 @@ def create_app(
             watermarked=False,
             tier=tier,
         )
+        hd_b64 = to_data_url_jpeg(hd_bytes)
         settled_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         actual_shannons = inv_rec.amount_shannons if inv_rec else claims.amount_shannons
         actual_ckb = (Decimal(actual_shannons) / SHANNONS_PER_CKB).quantize(Decimal("0.01"))
         fee_shannons = inv_rec.fee_shannons if inv_rec else 0
         latency_ms = inv_rec.latency_ms if inv_rec else 0
         fiber_mode = inv_rec.fiber_mode if inv_rec else fiber.mode
+        cached_quote = getattr(ckb, "_cached", None)
+        cached_tip = cached_quote[1].ckb_testnet_tip_block if cached_quote else None
 
         canonical = {
             "job_id": job.job_id,
@@ -346,7 +394,7 @@ def create_app(
             "fee_shannons": fee_shannons,
             "payment_hash": claims.payment_hash,
             "fiber_mode": fiber_mode,
-            "ckb_testnet_tip_block": quote.ckb_testnet_tip_block,
+            "ckb_testnet_tip_block": cached_tip,
             "settled_at_utc": settled_at,
         }
         digest = compute_receipt_digest(canonical)
@@ -370,14 +418,14 @@ def create_app(
             preimage_verified=True,
             macaroon_verified=True,
             fiber_mode=fiber_mode,
-            ckb_testnet_tip_block=quote.ckb_testnet_tip_block,
+            ckb_testnet_tip_block=cached_tip,
             latency_ms=latency_ms,
             recovered_without_double_charge=False,
             settled_at_utc=settled_at,
-            hd_image_b64=to_data_url_jpeg(hd_bytes),
+            hd_image_b64=hd_b64,
             filename=f"fotolista_{job.job_id}_{ext_tag}.jpg",
         )
-        _put_receipt(receipt)
+        _put_receipt(receipt, hd_b64)
         settled_index[idx_key] = receipt_id
         return JSONResponse(
             status_code=200,

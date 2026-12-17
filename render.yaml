@@ -3,7 +3,7 @@ services:
     name: fotolista-fiber
     runtime: docker
     plan: free
-    healthCheckPath: /api/health
+    healthCheckPath: /healthz
     envVars:
       - key: FOTOLISTA_L402_SECRET
         generateValue: true

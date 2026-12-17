@@ -59,6 +59,8 @@ class FiberPaymentClient:
         self.currency = currency
         self.timeout_seconds = timeout_seconds
         self._invoices: OrderedDict[str, InvoiceRecord] = OrderedDict()
+        self._merchant_pubkey: str = ""
+        self._live_payments_count: int = 0
 
         # Hosted Demo Channel state (transparently badged in UI & receipts)
         self.demo_channel_id = "0x" + hashlib.sha256(b"fotolista-pudge-demo-channel-v1").hexdigest()
@@ -106,6 +108,8 @@ class FiberPaymentClient:
         if self.is_live_rpc:
             try:
                 info = await self._rpc_call(self.merchant_rpc_url, "node_info", [])
+                if info.get("pubkey"):
+                    self._merchant_pubkey = str(info.get("pubkey"))
                 return {
                     "fiber_mode": self.mode,
                     "merchant_rpc": self.public_merchant_rpc,
@@ -162,7 +166,9 @@ class FiberPaymentClient:
                     }
                 ],
             )
-            invoice_address = str(result.get("invoice_address") or "")
+            invoice_address = str(result.get("invoice_address") or "").strip()
+            if not invoice_address:
+                raise RuntimeError("Live Fiber new_invoice returned empty invoice_address")
             inv_obj = result.get("invoice") if isinstance(result.get("invoice"), dict) else {}
             inv_data = inv_obj.get("data") if isinstance(inv_obj.get("data"), dict) else {}
             payment_hash = strip_0x(
@@ -269,8 +275,12 @@ class FiberPaymentClient:
                     and c.get("state", {}).get("state_name") in ("ChannelReady", "CHANNEL_READY")
                 ]
                 if ready:
-                    channel_id = str(ready[0].get("channel_id") or channel_id)
-                    loc_hex = ready[0].get("local_balance")
+                    matched = [
+                        c for c in ready if self._merchant_pubkey and c.get("pubkey") == self._merchant_pubkey
+                    ]
+                    target_ch = matched[0] if matched else ready[0]
+                    channel_id = str(target_ch.get("channel_id") or channel_id)
+                    loc_hex = target_ch.get("local_balance")
                     if isinstance(loc_hex, str):
                         loc_ckb = (Decimal(int(loc_hex, 16)) / SHANNONS_PER_CKB).quantize(
                             Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -281,6 +291,7 @@ class FiberPaymentClient:
             rec.status = "Paid"
             rec.fee_shannons = fee_shannons
             rec.latency_ms = latency_ms
+            self._live_payments_count += 1
             return {
                 "status": "Paid",
                 "fiber_mode": "live_fiber_rpc",
@@ -291,7 +302,7 @@ class FiberPaymentClient:
                 "latency_ms": latency_ms,
                 "channel_id": channel_id,
                 "channel_balance_ckb": channel_balance_ckb,
-                "payments_on_channel": 1,
+                "payments_on_channel": self._live_payments_count,
             }
 
         # Hosted Demo Channel Settlement (deducts from reusable 500 CKB demo channel; sub-cent 0.1% routing fee)
@@ -306,7 +317,7 @@ class FiberPaymentClient:
             self.demo_total_fees_shannons += fee_shannons
             rec.status = "Paid"
             rec.fee_shannons = fee_shannons
-            rec.latency_ms = max(18, int((time.perf_counter() - t0) * 1000) + 24)
+            rec.latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
 
         bal_ckb = (Decimal(self.demo_balance_shannons) / SHANNONS_PER_CKB).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -325,7 +336,11 @@ class FiberPaymentClient:
             "payments_on_channel": self.demo_payments_count,
         }
 
-    async def verify_invoice_settled(self, payment_hash: str) -> tuple[bool, InvoiceRecord | None]:
+    async def verify_invoice_settled(
+        self,
+        payment_hash: str,
+        expected_shannons: int | None = None,
+    ) -> tuple[bool, InvoiceRecord | None]:
         clean_hash = strip_0x(payment_hash)
         rec = self._invoices.get(clean_hash)
         if self.is_live_rpc:
@@ -336,12 +351,22 @@ class FiberPaymentClient:
                     [{"payment_hash": f"0x{clean_hash}"}],
                 )
                 is_paid = str(res.get("status")) == "Paid"
+                if is_paid and expected_shannons is not None:
+                    inv_obj = res.get("invoice") if isinstance(res.get("invoice"), dict) else {}
+                    raw_amt = inv_obj.get("amount")
+                    if raw_amt is not None:
+                        settled_amt = int(raw_amt, 16) if isinstance(raw_amt, str) else int(raw_amt)
+                        if settled_amt < expected_shannons:
+                            return False, rec
                 if is_paid and rec:
                     rec.status = "Paid"
                 return is_paid, rec
-            except Exception:
+            except Exception as exc:
+                logger.debug("Live get_invoice verification failed: %s", exc)
                 return False, rec
 
         if rec and rec.status == "Paid":
+            if expected_shannons is not None and rec.amount_shannons < expected_shannons:
+                return False, rec
             return True, rec
         return False, rec
