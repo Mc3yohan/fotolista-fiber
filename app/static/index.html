@@ -16,6 +16,7 @@
       --text: #F8FAFC;
       --muted: #94A3B8;
       --accent: #10B981;
+      --green: #34D399;
       --blue: #38BDF8;
       --amber: #FBBF24;
       --red: #FB7185;
@@ -56,7 +57,8 @@
       background: rgba(15,23,42,0.92); border: 1px solid rgba(56,189,248,0.32); color: var(--blue);
       font-family: 'JetBrains Mono', monospace; white-space: nowrap;
     }
-    .pill-green { border-color: rgba(52,211,153,0.45); color: #34D399; }
+    .pill-green { border-color: rgba(52,211,153,0.45); color: var(--green); }
+    .pill-red { border-color: rgba(251,113,133,0.50); color: var(--red); }
     .lang-bar { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 3px; gap: 2px; }
     .lang-btn {
       border: none; background: transparent; color: var(--muted); font-family: inherit;
@@ -127,6 +129,14 @@
       position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: 460px;
       border-radius: 16px; overflow: hidden; background: #020617;
       border: 1px solid var(--border); margin-bottom: 12px;
+      transition: max-width 0.18s ease-out;
+    }
+    .compare-stage.ratio-9x16 {
+      aspect-ratio: 9 / 16; max-height: 520px; width: min(100%, 292px); margin: 0 auto 12px;
+    }
+    .notice-err {
+      margin-top: 10px; padding: 10px 12px; border-radius: 12px; font-size: 12px; font-weight: 700;
+      background: rgba(251,113,133,0.14); border: 1px solid rgba(251,113,133,0.45); color: #FECDD3;
     }
     .compare-stage img {
       position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
@@ -260,7 +270,7 @@
             <input id="inp-handle" type="text" value="@zapateria.caracas" maxlength="32" />
           </label>
           <label class="field">
-            <span id="t-lbl-theme">Studio Backdrop</span>
+            <span id="t-lbl-theme">Catalog Card Theme</span>
             <select id="inp-theme">
               <option value="dark_oled">Dark OLED Luxury</option>
               <option value="warm_boutique">Warm Sand Boutique</option>
@@ -278,11 +288,12 @@
         </div>
 
         <button class="btn btn-primary" id="btn-preview" type="button" style="width:100%;">Generate Free Studio Preview</button>
+        <div class="notice-err hidden" id="studio-error" role="alert"></div>
       </section>
 
       <section class="panel">
         <h3 style="font-size:14px;font-weight:800;margin-bottom:10px;" id="t-step2">2. Free Before/After Preview &amp; L402 Instant Unlock</h3>
-        <div class="compare-stage">
+        <div class="compare-stage" id="compare-stage">
           <img id="img-before" alt="Original reseller phone photo" />
           <img id="img-after" alt="FotoLista studio preview" />
           <div class="split-line" id="split-line"></div>
@@ -290,15 +301,16 @@
           <span class="badge-tag badge-right" id="t-after">STUDIO PREVIEW (FREE)</span>
         </div>
         <div class="slider-wrap">
-          <span>Before</span>
+          <span id="t-slider-before">Before</span>
           <input id="split-range" type="range" min="0" max="100" value="50" aria-label="Before and after comparison" />
-          <span>After</span>
+          <span id="t-slider-after">After</span>
         </div>
 
         <div class="cta-row">
           <button class="btn btn-primary" id="btn-export-hd" type="button">Unlock Clean HD ($0.05 · L402)</button>
           <button class="btn btn-blue" id="btn-export-micro" type="button">Sub-Cent Thumb ($0.005 · L402)</button>
         </div>
+        <div class="notice-err hidden" id="export-error" role="alert"></div>
 
         <div class="l402-box hidden" id="l402-box">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
@@ -348,19 +360,19 @@
           <h3 style="font-size:15px;font-weight:800;" id="t-ledger-title">Reusable Fiber Channel Settlement Ledger</h3>
           <p style="font-size:12px;color:var(--muted);" id="ledger-summary">Every consecutive export settles over the same Fiber channel without on-chain L1 fees.</p>
         </div>
-        <a class="btn" href="/api/ledger.csv" download="fotolista_fiber_ledger.csv">Export CSV Ledger</a>
+        <a class="btn" id="btn-export-csv" href="/api/ledger.csv" download="fotolista_fiber_ledger.csv">Export CSV Ledger</a>
       </div>
       <div class="ledger-table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Receipt</th>
-              <th>Product</th>
-              <th>Tier</th>
-              <th>USD / CKB</th>
-              <th>Fee (Shannons)</th>
-              <th>Latency</th>
-              <th>Mode</th>
+              <th id="th-rcpt">Receipt</th>
+              <th id="th-prod">Product</th>
+              <th id="th-tier">Tier</th>
+              <th id="th-amt">USD / CKB</th>
+              <th id="th-fee">Fee (Shannons)</th>
+              <th id="th-lat">Latency</th>
+              <th id="th-mode">Mode</th>
             </tr>
           </thead>
           <tbody id="ledger-body">
@@ -380,112 +392,318 @@
     const I18N = {
       en: {
         subtitle: "WhatsApp Catalog Studio · Pay $0.05/export via Nervos Fiber L402",
-        hero: "Turn phone photos into WhatsApp-ready catalogs for $0.05 — zero monthly card subscription.",
+        heroPre: "Turn phone photos into ",
+        heroAccent: "WhatsApp-ready catalogs",
+        heroPost: " for $0.05 — zero monthly card subscription.",
         heroSub: "Built for LATAM & Indonesian UMKM social resellers locked out of $20/mo credit-card SaaS tools. Preview free, then unlock watermark-free 1080px HD exports over a reusable Nervos Fiber Network payment channel using HTTP 402 (L402).",
+        e1Lbl: "FotoLista via Fiber L402",
+        e1Sub: "Channel fee <$0.0001 · Settles in ms",
+        e2Lbl: "Sub-Cent Micro-Export",
+        e2Sub: "Same channel · Zero L1 gas per photo",
+        e3Lbl: "Stripe / Card Minimum on $0.05",
+        e3Sub: "Economically impossible on cards",
         step1: "1. Pick a Reseller Sample or Upload a Real Photo",
         step2: "2. Free Before/After Preview & L402 Instant Unlock",
+        lblFile: "Upload Product Photo (JPG/PNG/WEBP)",
+        lblTitle: "Product Name",
+        lblPrice: "Price Tag",
+        lblHandle: "WhatsApp / IG Handle",
+        lblTheme: "Catalog Card Theme",
+        lblFmt: "WhatsApp Format",
+        beforeTag: "RAW PHONE PHOTO",
+        afterTag: "STUDIO PREVIEW (FREE)",
+        sliderBefore: "Before",
+        sliderAfter: "After",
         btnPreview: "Generate Free Studio Preview",
         btnHd: "Unlock Clean HD ($0.05 · L402)",
         btnMicro: "Sub-Cent Thumb ($0.005 · L402)",
-        btnPay: "Pay via Reusable Fiber Channel & Unlock",
-        ledgerTitle: "Reusable Fiber Channel Settlement Ledger"
+        btnPayDemo: "Pay via Demo Fiber Channel & Unlock",
+        btnPayLive: "Pay via Live Fiber Channel & Unlock",
+        btnCopy: "Copy Fiber Invoice",
+        btnCopied: "Invoice Copied!",
+        btnVerify: "Verify Preimage",
+        extPlaceholder: "Or paste 64-hex preimage from external Fiber wallet",
+        liveHint: "Pay via your Fiber wallet (fnn-cli send_payment), then paste the 64-hex preimage below.",
+        btnDlImg: "Download Clean HD JPEG",
+        btnRecover: "Test Reconnect Recovery (Zero Double Charge)",
+        btnDlRcpt: "Download SHA-256 Receipt (.json)",
+        ledgerTitle: "Reusable Fiber Channel Settlement Ledger",
+        ledgerEmptySub: "Every consecutive export settles over the same Fiber channel without on-chain L1 fees.",
+        ledgerEmptyRow: "No exports unlocked yet — click Unlock Clean HD ($0.05) or Sub-Cent Thumb ($0.005) above.",
+        btnCsv: "Export CSV Ledger",
+        thRcpt: "Receipt",
+        thProd: "Product",
+        thTier: "Tier",
+        thAmt: "USD / CKB",
+        thFee: "Fee (Shannons)",
+        thLat: "Latency",
+        thMode: "Mode"
       },
       es: {
         subtitle: "Estudio de Catálogo WhatsApp · Paga $0.05/foto vía Nervos Fiber L402",
-        hero: "Convierte fotos de tu celular en catálogo de WhatsApp por $0.05 — sin tarjeta ni mensualidad.",
-        heroSub: "Diseñado para vendedoras de ropa y emprendedoras en Venezuela/LATAM sin tarjeta internacional para suscripciones de $20/mes. Vista previa gratis y descarga HD sin marca de agua por un canal reutilizable de Fiber Network (HTTP 402).",
+        heroPre: "Convierte fotos de tu celular en ",
+        heroAccent: "catálogos de WhatsApp",
+        heroPost: " por $0.05 — sin tarjeta ni mensualidad.",
+        heroSub: "Diseñado para vendedoras de ropa y emprendedores en Venezuela y LATAM sin tarjeta internacional para suscripciones de $20/mes. Vista previa gratis y descarga HD 1080px sin marca de agua por un canal reutilizable de Fiber Network (HTTP 402).",
+        e1Lbl: "FotoLista vía Fiber L402",
+        e1Sub: "Comisión <$0.0001 · Liquida en ms",
+        e2Lbl: "Miniatura Sub-Centavo",
+        e2Sub: "Mismo canal · Cero gas L1 por foto",
+        e3Lbl: "Mínimo Tarjeta/Stripe en $0.05",
+        e3Sub: "Inviable económicamente con tarjetas",
         step1: "1. Elige una muestra real o sube la foto de tu prenda",
         step2: "2. Antes/Después Gratis y Desbloqueo Instantáneo L402",
+        lblFile: "Subir Foto del Producto (JPG/PNG/WEBP)",
+        lblTitle: "Nombre del Producto",
+        lblPrice: "Precio Visible",
+        lblHandle: "WhatsApp / Instagram",
+        lblTheme: "Tema de Tarjeta Catálogo",
+        lblFmt: "Formato WhatsApp",
+        beforeTag: "FOTO ORIGINAL CELULAR",
+        afterTag: "VISTA PREVIA (GRATIS)",
+        sliderBefore: "Antes",
+        sliderAfter: "Después",
         btnPreview: "Generar Vista Previa Gratis",
         btnHd: "Desbloquear HD Limpio ($0.05 · L402)",
         btnMicro: "Miniatura Sub-Centavo ($0.005 · L402)",
-        btnPay: "Pagar por Canal Fiber y Desbloquear",
-        ledgerTitle: "Libro de Cobros en Canal Reutilizable Fiber"
+        btnPayDemo: "Pagar por Canal Demo Fiber y Desbloquear",
+        btnPayLive: "Pagar por Canal Fiber en Vivo y Desbloquear",
+        btnCopy: "Copiar Factura Fiber",
+        btnCopied: "¡Factura Copiada!",
+        btnVerify: "Verificar Preimagen",
+        extPlaceholder: "O pega la preimagen (64 hex) de tu billetera Fiber externa",
+        liveHint: "Paga desde tu billetera Fiber (fnn-cli send_payment) y pega abajo la preimagen de 64 hex.",
+        btnDlImg: "Descargar JPEG HD Limpio",
+        btnRecover: "Probar Recuperación (Cero Doble Cobro)",
+        btnDlRcpt: "Descargar Recibo SHA-256 (.json)",
+        ledgerTitle: "Libro de Cobros en Canal Reutilizable Fiber",
+        ledgerEmptySub: "Cada exportación consecutiva se liquida en el mismo canal Fiber sin pagar gas L1.",
+        ledgerEmptyRow: "Aún no hay exportaciones — haz clic en Desbloquear HD ($0.05) o Miniatura ($0.005) arriba.",
+        btnCsv: "Exportar Libro CSV",
+        thRcpt: "Recibo",
+        thProd: "Producto",
+        thTier: "Nivel",
+        thAmt: "USD / CKB",
+        thFee: "Comisión (Shannons)",
+        thLat: "Latencia",
+        thMode: "Modo"
       },
       id: {
         subtitle: "Studio Katalog WhatsApp UMKM · Bayar $0.05/foto via Nervos Fiber L402",
-        hero: "Ubah foto HP menjadi katalog WhatsApp siap jual hanya $0.05 — tanpa langganan kartu kredit.",
+        heroPre: "Ubah foto HP menjadi ",
+        heroAccent: "katalog WhatsApp siap jual",
+        heroPost: " hanya $0.05 — tanpa langganan kartu kredit.",
         heroSub: "Dibuat untuk penjual UMKM fashion di Bandung/Jakarta & LATAM tanpa kartu kredit internasional $20/bulan. Pratinjau gratis, lalu buka ekspor HD 1080px bebas watermark melalui kanal Fiber Network (HTTP 402).",
+        e1Lbl: "FotoLista via Fiber L402",
+        e1Sub: "Biaya kanal <$0.0001 · Selesai dalam ms",
+        e2Lbl: "Ekspor Mikro Sub-Sen",
+        e2Sub: "Kanal sama · Nol biaya gas L1 per foto",
+        e3Lbl: "Minimum Kartu/Stripe untuk $0.05",
+        e3Sub: "Mustahil secara ekonomi dengan kartu",
         step1: "1. Pilih Contoh Produk UMKM atau Unggah Foto Asli",
         step2: "2. Pratinjau Sebelum/Sesudah Gratis & Buka via L402",
+        lblFile: "Unggah Foto Produk (JPG/PNG/WEBP)",
+        lblTitle: "Nama Produk",
+        lblPrice: "Label Harga",
+        lblHandle: "Akun WhatsApp / IG",
+        lblTheme: "Tema Kartu Katalog",
+        lblFmt: "Format WhatsApp",
+        beforeTag: "FOTO ASLI HP",
+        afterTag: "PRATINJAU STUDIO (GRATIS)",
+        sliderBefore: "Sebelum",
+        sliderAfter: "Sesudah",
         btnPreview: "Buat Pratinjau Studio Gratis",
         btnHd: "Buka Ekspor HD Bersih ($0.05 · L402)",
         btnMicro: "Thumbnail Sub-Sen ($0.005 · L402)",
-        btnPay: "Bayar via Kanal Fiber & Buka Foto",
-        ledgerTitle: "Buku Besar Pembayaran Kanal Fiber"
+        btnPayDemo: "Bayar via Kanal Demo Fiber & Buka Foto",
+        btnPayLive: "Bayar via Kanal Fiber Langsung & Buka Foto",
+        btnCopy: "Salin Faktur Fiber",
+        btnCopied: "Faktur Disalin!",
+        btnVerify: "Verifikasi Preimage",
+        extPlaceholder: "Atau tempel preimage 64-hex dari dompet Fiber eksternal",
+        liveHint: "Bayar via dompet Fiber Anda (fnn-cli send_payment), lalu tempel preimage 64-hex di bawah.",
+        btnDlImg: "Unduh JPEG HD Bersih",
+        btnRecover: "Uji Pemulihan Koneksi (Nol Tagihan Ganda)",
+        btnDlRcpt: "Unduh Bukti SHA-256 (.json)",
+        ledgerTitle: "Buku Besar Pembayaran Kanal Fiber",
+        ledgerEmptySub: "Setiap ekspor berikutnya diselesaikan di kanal Fiber yang sama tanpa biaya gas L1.",
+        ledgerEmptyRow: "Belum ada ekspor terbuka — klik Buka Ekspor HD ($0.05) atau Thumbnail ($0.005) di atas.",
+        btnCsv: "Ekspor Buku Besar CSV",
+        thRcpt: "Bukti",
+        thProd: "Produk",
+        thTier: "Tipe",
+        thAmt: "USD / CKB",
+        thFee: "Biaya (Shannons)",
+        thLat: "Latensi",
+        thMode: "Mode"
       }
     };
 
     const SAMPLES = {
       sneaker_ccs: { title: "Urban Runner Pro · Talla 38–43", price: "$45 USD", handle: "@zapateria.caracas", theme: "dark_oled" },
-      dress_bandung: { title: "Kebayak Linen Dress · All Size", price: "Rp 285.000", handle: "@bandung.butik.umkm", theme: "warm_boutique" },
+      dress_bandung: { title: "Kebaya Linen Dress · All Size", price: "Rp 285.000", handle: "@bandung.butik.umkm", theme: "warm_boutique" },
       bag_bogota: { title: "Bolso Cuero Artesanal · Envío Hoy", price: "$38 USD", handle: "@cuero.latam", theme: "white_studio" }
     };
 
+    let currentLang = "en";
     let currentSample = "sneaker_ccs";
     let currentJob = null;
     let currentChallenge = null;
     let lastL402Auth = null;
     let lastTier = "hd_export";
     let lastReceiptId = null;
+    let lastLedgerCount = 0;
     let activeSeq = 0;
+    let serverBuyerDemoEnabled = true;
+    let isSimMode = true;
+
+    function showError(boxId, message) {
+      const box = document.getElementById(boxId);
+      if (!box) return;
+      if (!message) {
+        box.classList.add('hidden');
+        box.textContent = '';
+      } else {
+        box.textContent = message;
+        box.classList.remove('hidden');
+      }
+    }
+
+    async function parseJsonSafe(resp) {
+      const text = await resp.text();
+      try {
+        return JSON.parse(text);
+      } catch (_e) {
+        return { detail: text.slice(0, 180) || `HTTP ${resp.status}` };
+      }
+    }
+
+    function updatePayButtonLabel() {
+      const t = I18N[currentLang] || I18N.en;
+      document.getElementById('btn-pay-fiber').textContent = isSimMode ? t.btnPayDemo : t.btnPayLive;
+    }
 
     function setLang(code) {
-      const t = I18N[code] || I18N.en;
-      document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === code));
+      currentLang = I18N[code] ? code : 'en';
+      const t = I18N[currentLang];
+      document.documentElement.lang = currentLang;
+      document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === currentLang));
       document.getElementById('t-subtitle').textContent = t.subtitle;
-      document.getElementById('t-hero').textContent = t.hero;
+
+      const heroEl = document.getElementById('t-hero');
+      heroEl.replaceChildren(
+        document.createTextNode(t.heroPre),
+        Object.assign(document.createElement('span'), { textContent: t.heroAccent }),
+        document.createTextNode(t.heroPost)
+      );
+
       document.getElementById('t-hero-sub').textContent = t.heroSub;
+      document.getElementById('t-e1-lbl').textContent = t.e1Lbl;
+      document.getElementById('t-e1-sub').textContent = t.e1Sub;
+      document.getElementById('t-e2-lbl').textContent = t.e2Lbl;
+      document.getElementById('t-e2-sub').textContent = t.e2Sub;
+      document.getElementById('t-e3-lbl').textContent = t.e3Lbl;
+      document.getElementById('t-e3-sub').textContent = t.e3Sub;
       document.getElementById('t-step1').textContent = t.step1;
       document.getElementById('t-step2').textContent = t.step2;
+      document.getElementById('t-lbl-file').textContent = t.lblFile;
+      document.getElementById('t-lbl-title').textContent = t.lblTitle;
+      document.getElementById('t-lbl-price').textContent = t.lblPrice;
+      document.getElementById('t-lbl-handle').textContent = t.lblHandle;
+      document.getElementById('t-lbl-theme').textContent = t.lblTheme;
+      document.getElementById('t-lbl-fmt').textContent = t.lblFmt;
+      document.getElementById('t-before').textContent = t.beforeTag;
+      document.getElementById('t-after').textContent = t.afterTag;
+      document.getElementById('t-slider-before').textContent = t.sliderBefore;
+      document.getElementById('t-slider-after').textContent = t.sliderAfter;
       document.getElementById('btn-preview').textContent = t.btnPreview;
       document.getElementById('btn-export-hd').textContent = t.btnHd;
       document.getElementById('btn-export-micro').textContent = t.btnMicro;
-      document.getElementById('btn-pay-fiber').textContent = t.btnPay;
+      updatePayButtonLabel();
+      document.getElementById('btn-copy-inv').textContent = t.btnCopy;
+      document.getElementById('btn-unlock-preimage').textContent = t.btnVerify;
+      document.getElementById('inp-ext-preimage').placeholder = t.extPlaceholder;
+      document.getElementById('live-pay-hint').textContent = t.liveHint;
+      document.getElementById('btn-dl-img').textContent = t.btnDlImg;
+      document.getElementById('btn-recover').textContent = t.btnRecover;
+      document.getElementById('btn-dl-rcpt').textContent = t.btnDlRcpt;
       document.getElementById('t-ledger-title').textContent = t.ledgerTitle;
-    }
+      document.getElementById('btn-export-csv').textContent = t.btnCsv;
+      document.getElementById('th-rcpt').textContent = t.thRcpt;
+      document.getElementById('th-prod').textContent = t.thProd;
+      document.getElementById('th-tier').textContent = t.thTier;
+      document.getElementById('th-amt').textContent = t.thAmt;
+      document.getElementById('th-fee').textContent = t.thFee;
+      document.getElementById('th-lat').textContent = t.thLat;
+      document.getElementById('th-mode').textContent = t.thMode;
 
-    let serverBuyerDemoEnabled = true;
+      if (lastLedgerCount === 0) {
+        document.getElementById('ledger-summary').textContent = t.ledgerEmptySub;
+        const tbody = document.getElementById('ledger-body');
+        if (tbody.firstElementChild && tbody.firstElementChild.firstElementChild && tbody.firstElementChild.firstElementChild.colSpan === 7) {
+          tbody.firstElementChild.firstElementChild.textContent = t.ledgerEmptyRow;
+        }
+      }
+    }
 
     async function refreshHealthAndLedger() {
       try {
         const [hResp, lResp] = await Promise.all([fetch('/api/health'), fetch('/api/ledger')]);
-        const h = await hResp.json();
-        const l = await lResp.json();
+        const h = await parseJsonSafe(hResp);
+        const l = await parseJsonSafe(lResp);
+        if (!hResp.ok || !lResp.ok) return;
         serverBuyerDemoEnabled = Boolean(h.fiber && h.fiber.server_buyer_demo_enabled);
+        isSimMode = h.fiber.fiber_mode === 'demo_channel_simulator';
+        updatePayButtonLabel();
+
         const tip = h.ckb_network && h.ckb_network.ckb_testnet_tip_block
           ? '#' + h.ckb_network.ckb_testnet_tip_block.toLocaleString('en-US')
           : 'offline';
         document.getElementById('pill-tip').textContent = `CKB Pudge ${tip} · $${h.ckb_network.ckb_usd_price}`;
-        const isSim = h.fiber.fiber_mode === 'demo_channel_simulator';
-        const bal = isSim
-          ? `Demo Sim: ${h.fiber.demo_channel_balance_ckb} CKB (${h.fiber.demo_payments_count} tx)`
-          : `Live Fiber Node (${h.fiber.channel_count || 0} ch)`;
-        document.getElementById('pill-chan').textContent = bal;
 
+        const chanEl = document.getElementById('pill-chan');
+        chanEl.classList.remove('pill-green', 'pill-red');
+        if (isSimMode) {
+          chanEl.classList.add('pill-green');
+          chanEl.textContent = `Demo Sim: ${h.fiber.demo_channel_balance_ckb} CKB (${h.fiber.demo_payments_count} tx)`;
+        } else if (h.fiber.connected) {
+          chanEl.classList.add('pill-green');
+          chanEl.textContent = `Live Fiber Node (${h.fiber.channel_count || 0} ch)`;
+        } else {
+          chanEl.classList.add('pill-red');
+          chanEl.textContent = 'Live Fiber Node: Offline';
+        }
+
+        const t = I18N[currentLang] || I18N.en;
         const tbody = document.getElementById('ledger-body');
         tbody.replaceChildren();
-        if (!l.receipts.length) {
+        const receipts = Array.isArray(l.receipts) ? l.receipts : [];
+        lastLedgerCount = receipts.length;
+        if (!receipts.length) {
+          document.getElementById('ledger-summary').textContent = t.ledgerEmptySub;
           const tr = document.createElement('tr');
           const td = document.createElement('td');
           td.colSpan = 7;
           td.style.color = '#94A3B8';
-          td.textContent = 'No exports unlocked yet — click Unlock Clean HD ($0.05) or Sub-Cent Thumb ($0.005) above.';
+          td.textContent = t.ledgerEmptyRow;
           tr.appendChild(td);
           tbody.appendChild(tr);
         } else {
-          const modeLabel = isSim ? '[Simulated Demo Channel]' : '[Live Fiber RPC]';
+          const modeLabel = isSimMode ? '[Simulated Demo Channel]' : '[Live Fiber RPC]';
           document.getElementById('ledger-summary').textContent =
             `${modeLabel} ${l.exports_unlocked} exports settled on reused channel · Total $${l.total_volume_usd} USD (Stripe card minimums would have cost $${l.equivalent_stripe_min_fees_usd} USD!)`;
-          l.receipts.forEach(r => {
+          receipts.forEach(r => {
             const tr = document.createElement('tr');
+            const latStr = r.fiber_mode === 'demo_channel_simulator'
+              ? `sim (${r.latency_ms} ms)`
+              : (r.latency_ms > 0 ? `${r.latency_ms} ms` : 'external');
             [
               r.receipt_id,
               r.product_title,
               r.tier,
               `$${r.amount_usd} (${r.amount_ckb} CKB)`,
               String(r.fee_shannons),
-              r.latency_ms > 0 ? `${r.latency_ms} ms` : 'external',
+              latStr,
               r.fiber_mode
             ].forEach(val => {
               const td = document.createElement('td');
@@ -505,13 +723,16 @@
       const seq = ++activeSeq;
       const btn = document.getElementById('btn-preview');
       btn.disabled = true;
+      showError('studio-error', '');
+      showError('export-error', '');
       try {
+        const exportFmt = document.getElementById('inp-format').value;
         const fd = new FormData();
         fd.append('product_title', document.getElementById('inp-title').value);
         fd.append('price_label', document.getElementById('inp-price').value);
         fd.append('store_handle', document.getElementById('inp-handle').value);
         fd.append('theme', document.getElementById('inp-theme').value);
-        fd.append('export_format', document.getElementById('inp-format').value);
+        fd.append('export_format', exportFmt);
         const fileInput = document.getElementById('inp-file');
         if (fileInput.files && fileInput.files.length > 0) {
           fd.append('file', fileInput.files[0]);
@@ -519,12 +740,13 @@
           fd.append('sample_id', currentSample);
         }
         const resp = await fetch('/api/jobs', { method: 'POST', body: fd });
-        const data = await resp.json();
+        const data = await parseJsonSafe(resp);
         if (seq !== activeSeq) return;
-        if (!resp.ok) throw new Error(data.detail || 'Preview failed');
+        if (!resp.ok) throw new Error(data.detail || `Preview failed (HTTP ${resp.status})`);
         currentJob = data;
         currentChallenge = null;
         lastL402Auth = null;
+        document.getElementById('compare-stage').classList.toggle('ratio-9x16', data.export_format === 'status_9x16');
         document.getElementById('img-before').src = data.original_preview_b64;
         document.getElementById('img-after').src = data.studio_preview_b64;
         document.getElementById('e-fiber-price').textContent = `$${data.standard_usd} · ${data.standard_ckb} CKB`;
@@ -532,39 +754,49 @@
         document.getElementById('l402-box').classList.add('hidden');
         document.getElementById('success-box').classList.add('hidden');
       } catch (err) {
-        alert('Error: ' + err.message);
+        if (seq === activeSeq) showError('studio-error', 'Error: ' + err.message);
       } finally {
         btn.disabled = false;
       }
     }
 
-    async function requestExportChallenge(tier) {
+    async function requestExportChallenge(tier, isRetry = false) {
+      showError('export-error', '');
       if (!currentJob) await createPreview();
       if (!currentJob) return;
       const seq = ++activeSeq;
       const jobId = currentJob.job_id;
       lastTier = tier;
-      const resp = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/export?tier=${encodeURIComponent(tier)}`);
-      const data = await resp.json();
-      if (seq !== activeSeq) return;
-      if (resp.status !== 402) {
-        alert('Expected HTTP 402 challenge, got HTTP ' + resp.status);
-        return;
+      try {
+        const resp = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/export?tier=${encodeURIComponent(tier)}`);
+        const data = await parseJsonSafe(resp);
+        if (seq !== activeSeq) return;
+        if (resp.status === 404 && !isRetry) {
+          await createPreview();
+          if (currentJob) return requestExportChallenge(tier, true);
+        }
+        if (resp.status !== 402) {
+          throw new Error(data.detail || `Expected HTTP 402 challenge, got HTTP ${resp.status}`);
+        }
+        currentChallenge = data;
+        document.getElementById('l402-box').classList.remove('hidden');
+        document.getElementById('success-box').classList.add('hidden');
+        document.getElementById('l402-mode-pill').textContent = data.fiber_mode;
+        isSimMode = data.fiber_mode === 'demo_channel_simulator';
+        updatePayButtonLabel();
+        const showDemoPay = data.fiber_mode !== 'live_fiber_rpc' || serverBuyerDemoEnabled;
+        document.getElementById('btn-pay-fiber').classList.toggle('hidden', !showDemoPay);
+        document.getElementById('live-pay-hint').classList.toggle('hidden', showDemoPay);
+        document.getElementById('l402-qr').src = data.qr_data_url;
+        document.getElementById('c-amt').textContent = `$${data.amount_usd} USD (${data.amount_ckb} CKB)`;
+        document.getElementById('c-shan').textContent = String(data.amount_shannons);
+        document.getElementById('c-tip').textContent = data.ckb_testnet_tip_block ? '#' + data.ckb_testnet_tip_block : 'N/A';
+        document.getElementById('c-hash').textContent = data.payment_hash.slice(0, 20) + '...';
+        document.getElementById('c-header').textContent =
+          `HTTP 402 Payment Required · WWW-Authenticate: L402 macaroon="${data.macaroon.slice(0, 22)}...", invoice="${data.invoice.slice(0, 26)}..."`;
+      } catch (err) {
+        if (seq === activeSeq) showError('export-error', 'Invoice error: ' + err.message);
       }
-      currentChallenge = data;
-      document.getElementById('l402-box').classList.remove('hidden');
-      document.getElementById('success-box').classList.add('hidden');
-      document.getElementById('l402-mode-pill').textContent = data.fiber_mode;
-      const showDemoPay = data.fiber_mode !== 'live_fiber_rpc' || serverBuyerDemoEnabled;
-      document.getElementById('btn-pay-fiber').classList.toggle('hidden', !showDemoPay);
-      document.getElementById('live-pay-hint').classList.toggle('hidden', showDemoPay);
-      document.getElementById('l402-qr').src = data.qr_data_url;
-      document.getElementById('c-amt').textContent = `$${data.amount_usd} USD (${data.amount_ckb} CKB)`;
-      document.getElementById('c-shan').textContent = String(data.amount_shannons);
-      document.getElementById('c-tip').textContent = data.ckb_testnet_tip_block ? '#' + data.ckb_testnet_tip_block : 'N/A';
-      document.getElementById('c-hash').textContent = data.payment_hash.slice(0, 20) + '...';
-      document.getElementById('c-header').textContent =
-        `HTTP 402 Payment Required · WWW-Authenticate: L402 macaroon="${data.macaroon.slice(0, 22)}...", invoice="${data.invoice.slice(0, 26)}..."`;
     }
 
     async function payAndUnlock() {
@@ -575,6 +807,7 @@
       const tier = challenge.tier || lastTier;
       const btn = document.getElementById('btn-pay-fiber');
       btn.disabled = true;
+      showError('export-error', '');
       try {
         const payResp = await fetch('/api/fiber/demo-pay', {
           method: 'POST',
@@ -585,37 +818,41 @@
             payment_hash: challenge.payment_hash
           })
         });
-        const payData = await payResp.json();
+        const payData = await parseJsonSafe(payResp);
         if (seq !== activeSeq) return;
-        if (!payResp.ok) throw new Error(payData.detail || 'Fiber payment failed');
+        if (!payResp.ok) throw new Error(payData.detail || `Fiber payment failed (HTTP ${payResp.status})`);
 
         const authHeader = `L402 ${challenge.macaroon}:${payData.preimage}`;
         lastL402Auth = { jobId, authHeader, tier };
         await fetchUnlockedWithAuth(jobId, authHeader, tier, seq);
       } catch (err) {
-        if (seq === activeSeq) alert('Payment error: ' + err.message);
+        if (seq === activeSeq) showError('export-error', 'Payment error: ' + err.message);
       } finally {
         btn.disabled = false;
       }
     }
 
     async function fetchUnlockedWithAuth(jobId, authHeader, tier, seq) {
+      showError('export-error', '');
       const resp = await fetch(
         `/api/jobs/${encodeURIComponent(jobId)}/export?tier=${encodeURIComponent(tier)}`,
         { headers: { Authorization: authHeader } }
       );
-      const rcpt = await resp.json();
+      const rcpt = await parseJsonSafe(resp);
       if (seq !== undefined && seq !== activeSeq) return;
-      if (!resp.ok) throw new Error(rcpt.detail || 'L402 verification failed');
+      if (!resp.ok) throw new Error(rcpt.detail || `L402 verification failed (HTTP ${resp.status})`);
 
       lastReceiptId = rcpt.receipt_id;
       document.getElementById('success-box').classList.remove('hidden');
       document.getElementById('s-title').textContent = rcpt.recovered_without_double_charge
         ? 'HTTP 200 OK · Reconnect Recovered (Zero Double Charge!)'
         : 'HTTP 200 OK · Preimage Verified · Clean HD Unlocked!';
-      document.getElementById('s-meta').textContent = rcpt.latency_ms > 0
-        ? `${rcpt.latency_ms}ms · fee ${rcpt.fee_shannons} shannons`
-        : `external Fiber wallet · fee ${rcpt.fee_shannons} shannons`;
+      const latBadge = rcpt.fiber_mode === 'demo_channel_simulator'
+        ? `sim ${rcpt.latency_ms}ms · fee ${rcpt.fee_shannons} shannons`
+        : (rcpt.latency_ms > 0
+            ? `${rcpt.latency_ms}ms · fee ${rcpt.fee_shannons} shannons`
+            : `external Fiber wallet · fee ${rcpt.fee_shannons} shannons`);
+      document.getElementById('s-meta').textContent = latBadge;
       document.getElementById('hd-img').src = rcpt.hd_image_b64;
       const dl = document.getElementById('btn-dl-img');
       dl.href = rcpt.hd_image_b64;
@@ -650,13 +887,13 @@
     document.getElementById('btn-copy-inv').addEventListener('click', async () => {
       if (!currentChallenge || !currentChallenge.invoice) return;
       const btn = document.getElementById('btn-copy-inv');
+      const t = I18N[currentLang] || I18N.en;
       try {
         await navigator.clipboard.writeText(currentChallenge.invoice);
-        const orig = btn.textContent;
-        btn.textContent = 'Invoice Copied!';
-        setTimeout(() => { btn.textContent = orig; }, 1600);
-      } catch (err) {
-        window.prompt('Copy Fiber invoice:', currentChallenge.invoice);
+        btn.textContent = t.btnCopied;
+        setTimeout(() => { btn.textContent = (I18N[currentLang] || I18N.en).btnCopy; }, 1600);
+      } catch (_err) {
+        window.prompt(t.btnCopy + ':', currentChallenge.invoice);
       }
     });
     document.getElementById('btn-unlock-preimage').addEventListener('click', async () => {
@@ -669,11 +906,16 @@
       try {
         await fetchUnlockedWithAuth(currentJob.job_id, authHeader, currentChallenge.tier || lastTier, seq);
       } catch (err) {
-        alert('Verification error: ' + err.message);
+        showError('export-error', 'Verification error: ' + err.message);
       }
     });
-    document.getElementById('btn-recover').addEventListener('click', () => {
-      if (lastL402Auth) fetchUnlockedWithAuth(lastL402Auth.jobId, lastL402Auth.authHeader, lastL402Auth.tier, ++activeSeq);
+    document.getElementById('btn-recover').addEventListener('click', async () => {
+      if (!lastL402Auth) return;
+      try {
+        await fetchUnlockedWithAuth(lastL402Auth.jobId, lastL402Auth.authHeader, lastL402Auth.tier, ++activeSeq);
+      } catch (err) {
+        showError('export-error', 'Recovery error: ' + err.message);
+      }
     });
     document.getElementById('btn-dl-rcpt').addEventListener('click', () => {
       if (lastReceiptId) window.location.href = '/api/receipt/' + encodeURIComponent(lastReceiptId);
