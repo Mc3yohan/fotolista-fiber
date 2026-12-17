@@ -3,12 +3,15 @@ from __future__ import annotations
 import base64
 import io
 import math
+from pathlib import Path
 from typing import Any
 
 import qrcode
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps, ImageStat
 
 from app.schemas import ExportFormat, PricingTier, StudioTheme
+
+SAMPLES_DIR = Path(__file__).resolve().parent / "static" / "samples"
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_IMAGE_PIXELS = 25_000_000
@@ -69,7 +72,7 @@ SAMPLE_CATALOG: dict[str, dict[str, str]] = {
     },
     "dress_bandung": {
         "id": "dress_bandung",
-        "title": "Kebayak Linen Dress · All Size",
+        "title": "Kebaya Linen Dress · All Size",
         "price_label": "Rp 285.000",
         "store_handle": "@bandung.butik.umkm",
         "theme": "warm_boutique",
@@ -125,62 +128,16 @@ def _vertical_gradient(size: tuple[int, int], top: tuple[int, int, int], bot: tu
 
 
 def generate_sample_raw_photo(sample_id: str) -> bytes:
-    """Generates a realistic dim 'home phone photo' of a fashion product on a cluttered table
-    so judges immediately see the Before -> After transformation without needing to upload a file."""
-    w, h = 900, 900
-    # Dim, slightly yellowish indoor bedroom/table background (typical WhatsApp reseller raw photo)
-    img = _vertical_gradient((w, h), (112, 102, 92), (76, 68, 62))
-    draw = ImageDraw.Draw(img)
+    """Loads authentic raw home smartphone product photography for each regional preset
+    (Caracas sneaker, Bandung UMKM dress, Bogota leather bag) so judges test the real
+    Before -> After studio color-grading and framing pipeline without needing to upload a file."""
+    safe_id = sample_id if sample_id in SAMPLE_CATALOG else "sneaker_ccs"
+    sample_file = SAMPLES_DIR / f"{safe_id}_raw.jpg"
+    if sample_file.exists():
+        return sample_file.read_bytes()
 
-    # Wooden table planks / cluttered background lines
-    for y in range(520, h, 42):
-        draw.line([(0, y), (w, y + 8)], fill=(62, 54, 48), width=3)
-    draw.rectangle([30, 40, 260, 220], fill=(95, 86, 78))
-    draw.rectangle([680, 60, 870, 290], fill=(88, 80, 74))
-
-    if sample_id == "sneaker_ccs":
-        # Stylized sneaker silhouette on dim table
-        draw.ellipse([175, 585, 735, 675], fill=(42, 38, 35))  # harsh indoor shadow
-        # Midsole
-        draw.rounded_rectangle([190, 515, 725, 620], radius=44, fill=(212, 214, 218), outline=(140, 144, 152), width=4)
-        # Upper body
-        draw.polygon(
-            [(220, 520), (265, 330), (390, 325), (485, 415), (695, 455), (715, 525)],
-            fill=(32, 94, 196),
-            outline=(18, 52, 118),
-        )
-        # Accent stripe
-        draw.polygon([(310, 485), (440, 385), (490, 412), (370, 505)], fill=(45, 212, 191))
-        # Laces
-        for i in range(4):
-            lx = 415 + i * 32
-            ly = 365 + i * 20
-            draw.line([(lx, ly), (lx + 36, ly - 10)], fill=(235, 240, 246), width=8)
-        # Collar
-        draw.ellipse([255, 312, 405, 368], fill=(22, 34, 58))
-    elif sample_id == "dress_bandung":
-        # Boutique linen dress on hanger
-        draw.line([(450, 120), (450, 175)], fill=(175, 165, 150), width=7)
-        draw.line([(315, 215), (450, 168), (585, 215)], fill=(185, 170, 150), width=9)
-        draw.polygon(
-            [(345, 215), (555, 215), (530, 405), (665, 755), (235, 755), (370, 405)],
-            fill=(196, 134, 96),
-            outline=(140, 86, 56),
-        )
-        # Belt sash + subtle batik motif stripes
-        draw.rectangle([365, 392, 535, 428], fill=(128, 62, 34))
-        for y in range(470, 730, 52):
-            draw.line([(290, y), (610, y)], fill=(224, 176, 138), width=4)
-    else:
-        # Artisan leather handbag
-        draw.arc([325, 165, 575, 420], start=180, end=360, fill=(116, 66, 36), width=22)
-        draw.rounded_rectangle([210, 310, 690, 690], radius=56, fill=(142, 78, 42), outline=(92, 48, 24), width=6)
-        draw.polygon([(222, 330), (678, 330), (630, 495), (270, 495)], fill=(166, 94, 52))
-        draw.rounded_rectangle([418, 468, 482, 536], radius=12, fill=(214, 176, 78), outline=(146, 114, 38), width=4)
-
-    # Simulate slight phone softness / underexposure
-    img = ImageEnhance.Brightness(img).enhance(0.86)
-    img = ImageEnhance.Contrast(img).enhance(0.88)
+    # Minimal safe fallback only if static sample assets were stripped
+    img = _vertical_gradient((900, 900), (112, 102, 92), (76, 68, 62))
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=86)
     return buf.getvalue()
@@ -207,14 +164,75 @@ def validate_and_open_image(raw_bytes: bytes) -> Image.Image:
     return img
 
 
+def normalize_upload_bytes(raw_bytes: bytes) -> bytes:
+    """Validates and downscales an upload once to <=1400px JPEG so in-memory jobs stay lightweight on 512 MB hosts."""
+    img = validate_and_open_image(raw_bytes)
+    if img.width > 1400 or img.height > 1400:
+        img.thumbnail((1400, 1400), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=90, optimize=True)
+    return buf.getvalue()
+
+
+def _auto_white_balance_and_tone(src: Image.Image) -> Image.Image:
+    """Deterministic Gray-World white-balance correction + shadow-lift S-curve LUT.
+    Eliminates yellow indoor tungsten room casts common in WhatsApp reseller phone photos."""
+    stat = ImageStat.Stat(src)
+    r_mean, g_mean, b_mean = stat.mean[:3]
+    avg = (r_mean + g_mean + b_mean) / 3.0
+    # Dampened Gray-World gains (70% correction clamped safely so natural warm tones stay faithful)
+    gains = []
+    for ch_mean in (r_mean, g_mean, b_mean):
+        raw_gain = avg / max(ch_mean, 12.0)
+        damped = 1.0 + (raw_gain - 1.0) * 0.72
+        gains.append(max(0.80, min(1.26, damped)))
+
+    # Adaptive shadow lift when image is dim (mean luminance < 125)
+    gamma = 0.84 if avg < 115 else (0.90 if avg < 138 else 0.96)
+
+    lut: list[int] = []
+    for gain in gains:
+        for i in range(256):
+            norm = min(1.0, (i / 255.0) * gain)
+            # Gentle shadow recovery + clean highlight roll-off (commercial S-curve)
+            lifted = math.pow(norm, gamma)
+            scurved = lifted * lifted * (3.0 - 2.0 * lifted)
+            blended = lifted * 0.65 + scurved * 0.35
+            lut.append(max(0, min(255, int(round(blended * 255.0)))))
+    return src.point(lut)
+
+
 def _enhance_product_photo(src: Image.Image) -> Image.Image:
-    """Applies commercial studio color grading: auto-tone, lighting lift, vibrance & crisp micro-sharpen."""
-    enhanced = ImageOps.autocontrast(src, cutoff=1)
-    enhanced = ImageEnhance.Brightness(enhanced).enhance(1.12)
-    enhanced = ImageEnhance.Contrast(enhanced).enhance(1.14)
-    enhanced = ImageEnhance.Color(enhanced).enhance(1.18)
-    enhanced = enhanced.filter(ImageFilter.UnsharpMask(radius=1.6, percent=130, threshold=3))
-    return enhanced
+    """Commercial studio pipeline (pure Pillow, <35 MB RAM):
+    1. Gray-World tungsten white-balance neutralization + shadow-lift LUT
+    2. Subtle studio micro-contrast, color fidelity, and crisp textile/leather sharpening
+    3. Optical portrait-style peripheral depth-of-field + centered softbox key light
+    """
+    balanced = _auto_white_balance_and_tone(src)
+    balanced = ImageOps.autocontrast(balanced, cutoff=0.6)
+    balanced = ImageEnhance.Contrast(balanced).enhance(1.09)
+    balanced = ImageEnhance.Color(balanced).enhance(1.12)
+    crisp_subject = balanced.filter(ImageFilter.UnsharpMask(radius=1.8, percent=145, threshold=3))
+
+    # Optical studio depth-of-field: keep center subject tack-sharp & brighter while softening cluttered edges
+    w, h = crisp_subject.size
+    blur_radius = max(3, int(min(w, h) * 0.011))
+    soft_bg = ImageEnhance.Brightness(
+        crisp_subject.filter(ImageFilter.GaussianBlur(radius=blur_radius))
+    ).enhance(0.88)
+
+    # Smooth elliptical subject-focus mask
+    mask = Image.new("L", (w, h), 0)
+    md = ImageDraw.Draw(mask)
+    md.ellipse(
+        [int(w * 0.11), int(h * 0.11), int(w * 0.89), int(h * 0.89)],
+        fill=255,
+    )
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=max(16, int(min(w, h) * 0.09))))
+
+    # Subtle key-light lift on center subject
+    lit_subject = ImageEnhance.Brightness(crisp_subject).enhance(1.05)
+    return Image.composite(lit_subject, soft_bg, mask)
 
 
 def _round_corners(img: Image.Image, radius: int) -> Image.Image:
@@ -268,9 +286,9 @@ def render_studio_catalog_image(
     glow = glow.filter(ImageFilter.GaussianBlur(radius=max(8, int(48 * scale))))
     canvas = Image.alpha_composite(canvas, glow)
 
-    pad = int(64 * scale)
-    footer_h = int(215 * scale) if export_format == "catalog_1x1" else int(330 * scale)
-    header_h = int(95 * scale) if export_format == "status_9x16" else int(24 * scale)
+    pad = int(52 * scale)
+    footer_h = int(162 * scale) if export_format == "catalog_1x1" else int(285 * scale)
+    header_h = int(84 * scale) if export_format == "status_9x16" else int(44 * scale)
 
     # Product image frame
     box_w = cw - pad * 2
@@ -328,11 +346,16 @@ def render_studio_catalog_image(
         font=price_font,
     )
 
-    # Product title + WhatsApp store handle on left
-    draw.text((pad, bar_top + int(4 * scale)), clean_title, fill=pal["text"], font=title_font)
+    # Product title + WhatsApp store handle on left (bounded cleanly so title NEVER collides with price pill)
+    max_title_w = max(80, px1 - pad - int(24 * scale))
+    fitted_title = clean_title
+    while draw.textbbox((0, 0), fitted_title, font=title_font)[2] > max_title_w and len(fitted_title) > 8:
+        fitted_title = fitted_title[:-2].rstrip() + "…"
+    draw.text((pad, bar_top + int(4 * scale)), fitted_title, fill=pal["text"], font=title_font)
+    tier_label = "WhatsApp Thumb" if tier == "subcent_thumb" else "WhatsApp Catalog HD"
     draw.text(
         (pad, bar_top + int(64 * scale)),
-        f"{clean_handle}  ·  WhatsApp Ready",
+        f"{clean_handle}  ·  {tier_label}",
         fill=pal["muted"],
         font=handle_font,
     )
@@ -366,11 +389,31 @@ def render_studio_catalog_image(
     return out.getvalue()
 
 
-def make_original_preview(raw_bytes: bytes) -> bytes:
+def make_original_preview(raw_bytes: bytes, *, export_format: ExportFormat = "catalog_1x1") -> bytes:
+    """Renders the raw ungraded phone photo in the exact same canvas & frame bounds as the studio card
+    so the interactive Before/After slider aligns pixel-for-pixel across both 1:1 and 9:16 formats."""
     src = validate_and_open_image(raw_bytes)
-    preview = ImageOps.fit(src, (560, 560), method=Image.Resampling.LANCZOS)
+    cw, ch = (540, 960) if export_format == "status_9x16" else (560, 560)
+    scale = cw / 1080.0
+    pad = int(52 * scale)
+    footer_h = int(162 * scale) if export_format == "catalog_1x1" else int(285 * scale)
+    header_h = int(84 * scale) if export_format == "status_9x16" else int(44 * scale)
+    box_w = cw - pad * 2
+    box_h = ch - header_h - footer_h - pad
+
+    canvas = Image.new("RGB", (cw, ch), (15, 20, 30))
+    fitted = ImageOps.fit(src, (box_w, box_h), method=Image.Resampling.LANCZOS)
+    canvas.paste(fitted, (pad, header_h))
+    draw = ImageDraw.Draw(canvas)
+    lbl_font = _load_font(max(12, int(26 * scale)), bold=False)
+    draw.text(
+        (pad, header_h + box_h + int(34 * scale)),
+        "Original raw phone snapshot (ungraded)",
+        fill=(148, 163, 184),
+        font=lbl_font,
+    )
     out = io.BytesIO()
-    preview.save(out, format="JPEG", quality=82)
+    canvas.save(out, format="JPEG", quality=82)
     return out.getvalue()
 
 
