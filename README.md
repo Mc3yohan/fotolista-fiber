@@ -8,7 +8,8 @@
 
 Built from scratch in December 2026 for **Show Me the Use Case: Fiber Network Product Hackathon**.
 
-- **1080p Live-FNN Demo Video (`1m 47s`, two real `fnn v0.10.1` Pudge payments on camera):** [Watch / Download MP4 on GitHub Release `v1.1.0`](https://github.com/Mc3yohan/fotolista-fiber/releases/download/v1.1.0/fotolista_fiber_demo_v2_1080p.mp4)
+- **Live Hosted Demo (`Render Free`):** [https://fotolista-fiber.onrender.com](https://fotolista-fiber.onrender.com) *(first load may take ~30–50s if the free container is waking from sleep)*
+- **1080p Live-FNN Demo Video (`1m 47s`, two real `fnn v0.10.1` Pudge payments on camera):** [Watch / Download MP4 on GitHub Release `v1.2.0`](https://github.com/Mc3yohan/fotolista-fiber/releases/download/v1.2.0/fotolista_fiber_demo_v2_1080p.mp4)
 - **Verified On-Chain 500 CKB Pudge Funding TX:** [View on Nervos Pudge Explorer (`0xdc0953bc...`)](https://pudge.explorer.nervos.org/transaction/0xdc0953bc688676af3b981189b2b6681621627b6e81022b65383f0324fc7d1440)
 
 ---
