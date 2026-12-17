@@ -13,19 +13,21 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 
 from app.ckb_pricing import CkbNetworkClient, SHANNONS_PER_CKB, usd_to_ckb_and_shannons
 from app.config import Settings, load_settings
 from app.fiber_client import FiberPaymentClient
 from app.l402 import L402MacaroonService, MacaroonClaims, compute_receipt_digest
 from app.schemas import (
+    CropMode,
     DemoPayRequest,
     DemoPayResponse,
     ExportFormat,
     ExportReceipt,
     JobCreateResponse,
     L402ChallengeBody,
+    LayoutMode,
     PricingTier,
     StudioTheme,
 )
@@ -35,6 +37,7 @@ from app.studio import (
     generate_sample_raw_photo,
     make_original_preview,
     make_qr_data_url,
+    make_sample_thumbnail_webp,
     normalize_upload_bytes,
     render_studio_catalog_image,
     to_data_url_jpeg,
@@ -81,6 +84,10 @@ class PhotoJob:
     theme: StudioTheme
     export_format: ExportFormat
     created_at_utc: str
+    crop_mode: CropMode = "fill"
+    layout_mode: LayoutMode = "card"
+    enhance_strength: int = 75
+    bokeh_strength: int = 55
 
 
 def create_app(
@@ -154,6 +161,16 @@ def create_app(
     async def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/favicon.ico", include_in_schema=False)
+    async def favicon() -> Response:
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+            '<rect width="32" height="32" rx="8" fill="#166534"/>'
+            '<text x="16" y="21.5" text-anchor="middle" font-family="system-ui,sans-serif" '
+            'font-size="14" font-weight="800" fill="#FFFFFF">FL</text></svg>'
+        )
+        return Response(content=svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
@@ -181,16 +198,33 @@ def create_app(
     async def list_samples() -> dict[str, Any]:
         return {"samples": list(SAMPLE_CATALOG.values())}
 
+    @app.get("/api/samples/{sample_id}/thumb", include_in_schema=False)
+    async def sample_thumbnail(sample_id: str) -> Response:
+        if sample_id not in SAMPLE_CATALOG:
+            raise HTTPException(status_code=404, detail="Unknown sample")
+        thumb_bytes = await asyncio.to_thread(make_sample_thumbnail_webp, sample_id)
+        return Response(
+            content=thumb_bytes,
+            media_type="image/webp",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
     @app.post("/api/jobs", response_model=JobCreateResponse)
     async def create_photo_job(
-        product_title: str = Form(default="Urban Runner Pro · Talla 38–43"),
-        price_label: str = Form(default="$45 USD"),
-        store_handle: str = Form(default="@zapateria.caracas"),
-        theme: StudioTheme = Form(default="dark_oled"),
+        product_title: str = Form(default=""),
+        price_label: str = Form(default=""),
+        store_handle: str = Form(default=""),
+        theme: StudioTheme = Form(default="white_studio"),
         export_format: ExportFormat = Form(default="catalog_1x1"),
+        crop_mode: CropMode = Form(default="fill"),
+        layout_mode: LayoutMode = Form(default="card"),
+        enhance_strength: int = Form(default=75),
+        bokeh_strength: int = Form(default=55),
         sample_id: str | None = Form(default=None),
         file: UploadFile | None = File(default=None),
     ) -> JobCreateResponse:
+        enhance_clamped = max(0, min(100, enhance_strength))
+        bokeh_clamped = max(0, min(100, bokeh_strength))
         if file is not None:
             raw_bytes = await _read_bounded_upload(file)
         elif sample_id and sample_id in SAMPLE_CATALOG:
@@ -198,19 +232,35 @@ def create_app(
         else:
             raw_bytes = generate_sample_raw_photo("sneaker_ccs")
 
+        clean_title = " ".join(product_title.split())[:40]
+        clean_price = " ".join(price_label.split())[:20]
+        clean_handle = " ".join(store_handle.split())[:32]
+        has_text = bool(clean_title or clean_price or clean_handle)
+
         try:
             normalized_bytes = await asyncio.to_thread(normalize_upload_bytes, raw_bytes)
             orig_preview, studio_preview = await asyncio.gather(
-                asyncio.to_thread(make_original_preview, normalized_bytes, export_format=export_format),
+                asyncio.to_thread(
+                    make_original_preview,
+                    normalized_bytes,
+                    export_format=export_format,
+                    crop_mode=crop_mode,
+                    layout_mode=layout_mode,
+                    has_text=has_text,
+                ),
                 asyncio.to_thread(
                     render_studio_catalog_image,
                     normalized_bytes,
-                    product_title=product_title,
-                    price_label=price_label,
-                    store_handle=store_handle,
+                    product_title=clean_title,
+                    price_label=clean_price,
+                    store_handle=clean_handle,
                     theme=theme,
                     export_format=export_format,
                     watermarked=True,
+                    crop_mode=crop_mode,
+                    layout_mode=layout_mode,
+                    enhance_strength=enhance_clamped,
+                    bokeh_strength=bokeh_clamped,
                 ),
             )
         except ValueError as exc:
@@ -226,12 +276,16 @@ def create_app(
         job = PhotoJob(
             job_id=job_id,
             raw_bytes=normalized_bytes,
-            product_title=product_title[:40],
-            price_label=price_label[:20],
-            store_handle=store_handle[:32],
+            product_title=clean_title,
+            price_label=clean_price,
+            store_handle=clean_handle,
             theme=theme,
             export_format=export_format,
             created_at_utc=created_at,
+            crop_mode=crop_mode,
+            layout_mode=layout_mode,
+            enhance_strength=enhance_clamped,
+            bokeh_strength=bokeh_clamped,
         )
         _put_job(job)
 
@@ -242,6 +296,10 @@ def create_app(
             store_handle=job.store_handle,
             theme=theme,
             export_format=export_format,
+            crop_mode=crop_mode,
+            layout_mode=layout_mode,
+            enhance_strength=enhance_clamped,
+            bokeh_strength=bokeh_clamped,
             original_preview_b64=to_data_url_jpeg(orig_preview),
             studio_preview_b64=to_data_url_jpeg(studio_preview),
             standard_usd=str(cfg.standard_export_usd),
@@ -369,6 +427,10 @@ def create_app(
                         export_format=job.export_format,
                         watermarked=False,
                         tier=tier,
+                        crop_mode=job.crop_mode,
+                        layout_mode=job.layout_mode,
+                        enhance_strength=job.enhance_strength,
+                        bokeh_strength=job.bokeh_strength,
                     )
                     cached_img = to_data_url_jpeg(re_bytes)
                 _put_hd_cache(existing.receipt_id, cached_img)
@@ -394,6 +456,10 @@ def create_app(
                 export_format=job.export_format,
                 watermarked=False,
                 tier=tier,
+                crop_mode=job.crop_mode,
+                layout_mode=job.layout_mode,
+                enhance_strength=job.enhance_strength,
+                bokeh_strength=job.bokeh_strength,
             )
             hd_b64 = to_data_url_jpeg(hd_bytes)
             settled_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

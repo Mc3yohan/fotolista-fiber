@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field
 StudioTheme = Literal["white_studio", "warm_boutique", "dark_oled", "mint_umkm"]
 ExportFormat = Literal["catalog_1x1", "status_9x16"]
 PricingTier = Literal["hd_export", "subcent_thumb"]
+CropMode = Literal["fill", "fit"]
+LayoutMode = Literal["card", "photo_only"]
 
 
 class CkbNetworkQuote(BaseModel):
@@ -27,6 +29,10 @@ class JobCreateResponse(BaseModel):
     store_handle: str
     theme: StudioTheme
     export_format: ExportFormat
+    crop_mode: CropMode = "fill"
+    layout_mode: LayoutMode = "card"
+    enhance_strength: int = 75
+    bokeh_strength: int = 55
     original_preview_b64: str
     studio_preview_b64: str
     standard_usd: str

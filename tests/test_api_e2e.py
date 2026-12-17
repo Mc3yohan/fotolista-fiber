@@ -368,6 +368,40 @@ class TestFotoListaL402EndToEnd(unittest.TestCase):
             self.assertNotEqual(loaded.l402_root_secret, "replace-with-a-random-32-byte-secret")
             self.assertGreaterEqual(len(loaded.l402_root_secret), 32)
 
+    def test_sample_webp_thumbs_favicon_and_advanced_studio_controls(self) -> None:
+        fav = self.client.get("/favicon.ico")
+        self.assertEqual(fav.status_code, 200)
+        self.assertIn("svg", fav.headers["content-type"])
+
+        th = self.client.get("/api/samples/dress_bandung/thumb")
+        self.assertEqual(th.status_code, 200)
+        self.assertEqual(th.headers["content-type"], "image/webp")
+        self.assertGreater(len(th.content), 500)
+
+        # Photo-only + Fit crop mode with blank seller labels renders cleanly without invented text
+        job_resp = self.client.post(
+            "/api/jobs",
+            data={
+                "sample_id": "bag_bogota",
+                "product_title": "",
+                "price_label": "",
+                "store_handle": "",
+                "theme": "white_studio",
+                "export_format": "catalog_1x1",
+                "crop_mode": "fit",
+                "layout_mode": "photo_only",
+                "enhance_strength": "90",
+                "bokeh_strength": "20",
+            },
+        )
+        self.assertEqual(job_resp.status_code, 200)
+        body = job_resp.json()
+        self.assertEqual(body["crop_mode"], "fit")
+        self.assertEqual(body["layout_mode"], "photo_only")
+        self.assertEqual(body["enhance_strength"], 90)
+        self.assertEqual(body["bokeh_strength"], 20)
+        self.assertEqual(body["product_title"], "")
+
 
 if __name__ == "__main__":
     unittest.main()
