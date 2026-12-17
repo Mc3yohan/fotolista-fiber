@@ -20,6 +20,26 @@
 - Fashion, hijab, batik, and craft UMKM sellers in **Bandung, Jakarta, and Surabaya** share the exact same behavior: daily WhatsApp/Instagram catalog drops, high price sensitivity to USD monthly SaaS subscriptions, and instant adoption of pay-per-use mobile tools.
 - FotoLista ships **trilingual from Day 1 (`EN | ES | Bahasa Indonesia`)** with a Bandung UMKM preset (`Rp 285.000` / Warm Boutique theme).
 
+### TAM / SAM / SOM Estimates & Explicit Assumptions
+
+| Tier | Scope & Assumptions | Annual Revenue Potential |
+| :--- | :--- | :--- |
+| **TAM** | ~45M WhatsApp/social micro-merchants across LATAM + Indonesia (35.9M+ Indonesian QRIS merchants + ~9M active LATAM WhatsApp Business sellers), assuming 30% need catalog photos (~13.5M) × 120 exports/yr × `$0.05` | **`$81M / year`** |
+| **SAM** | ~1.8M active fashion, footwear, beauty & craft resellers in Venezuela, Colombia, Mexico, and Indonesia (Java) posting weekly catalog drops without international credit-card SaaS subscriptions × 120 exports/yr × `$0.05` | **`$10.8M / year`** |
+| **SOM (18-Month Target)** | 15,000 active paying resellers acquired via Caracas + Bandung WhatsApp reseller groups & free-preview referral loop (avg. 80 HD exports/yr = `$4.00/reseller/yr`, plus `$0.10–$0.15` optional GPU presets in Month 2+) | **`$60K–$120K ARR`** |
+
+### Competition & Why FotoLista Wins
+- **Photoroom Pro / Canva Pro (`$12–$20/mo`):** Great editing suites, but locked behind recurring international credit cards and priced 3×–4× higher than an occasional reseller's monthly usage (`$1.25/wk` pay-as-you-go).
+- **Free ad-supported mobile editors (PicsArt, InShot):** Cluttered mobile workflows, low-res outputs, forced watermarks unless subscribed, and slow per-item cropping without standardized WhatsApp price/handle framing.
+- **Defensibility:** Distribution inside LATAM/UMKM WhatsApp seller networks, zero-signup L402 pay-per-export economics that card-based incumbents cannot copy without losing `$0.25+` per transaction on Stripe minimums, and future native WhatsApp Bot intake over hosted Fiber channels.
+
+### Security, Regulation & Key Risks (With Safeguards)
+1. **L402 Payment Integrity & Underpayment Risk:** Mitigated via HMAC-SHA256 macaroons bound to `(job_id, tier, payment_hash, amount_shannons, expiry)`, server-side `SHA-256(preimage) == payment_hash`, and `get_invoice` verifying `Paid` + `settled_amt >= expected_shannons`.
+2. **Non-Custodial Boundary:** In live RPC mode (`FIBER_MERCHANT_RPC_URL` set), server-side `/api/fiber/demo-pay` returns `403` by default so external visitors cannot spend the merchant's channel balance; no user private keys are stored on the server.
+3. **Upload / DoS / Memory Exhaustion Risk:** Hard upload size limit (`8 MB`), Pillow `Image.verify()`, image downscaling (`<=1400 px`), bounded LRU memory caches (`40` jobs / `100` receipts / `12` HD renders), and CSV formula neutralization.
+4. **Jurisdictional & Fiat-Bridge Compliance (Venezuela / Indonesia):** FotoLista v1 is non-custodial software accepting CKB/Fiber testnet/mainnet payments directly. When launching fiat top-ups (Month 1–2 Hosted LSP), fiat collection will run strictly through **licensed local payment aggregators** (Bank Indonesia-licensed QRIS PSPs in Indonesia; compliant local partners/P2P rails in LATAM), with legal/compliance review prior to custodial balance handling.
+5. **CKB Volatility Risk:** Addressed on the Month 1 roadmap by settling Hosted LSP merchant channels in **RGB++ USD/IDR stablecoins** instead of unhedged CKB.
+
 ---
 
 ## 3. Why Only Nervos Fiber Network Makes Unit Economics Work

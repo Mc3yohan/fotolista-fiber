@@ -1,6 +1,31 @@
 # Live Nervos Fiber Network (`fnn v0.10.1`) Verification on CKB Pudge Testnet
 
-This document records end-to-end live testing of **FotoLista** against two real **`fnn v0.10.1`** nodes (`nervosnetwork/fiber` official binary, commit `d9b6bbd 2026-11-14`) connected to the live **CKB Pudge Testnet** (`https://testnet.ckbapp.dev/`, chain hash `0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606`) on **December 8, 2026**.
+This document records end-to-end live testing of **FotoLista** against two real **`fnn v0.10.1`** nodes (`nervosnetwork/fiber` official binary, commit `d9b6bbd 2026-11-14`) connected to the live **CKB Pudge Testnet** (`https://testnet.ckbapp.dev/`, chain hash `0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606`) on **December 8 & December 17, 2026**.
+
+## 0. System Architecture & L402 Fiber Settlement Flow
+
+```text
+Reseller Phone (EN/ES/ID)         FotoLista FastAPI + Pillow              Merchant fnn v0.10.1 (Pudge)
+        |                                     |                                        |
+        |-- 1. POST /api/jobs (photo) ------->| Zero-GPU Gray-World + DoF + Card       |
+        |<-- Free watermarked preview --------|                                        |
+        |                                     |                                        |
+        |-- 2. GET /api/jobs/{id}/export ---->| Live CKB Pudge tip + CoinGecko/OKX     |
+        |                                     |-- new_invoice(shannons, Fibt) -------->|
+        |                                     |<-- real fibt... invoice + pay_hash ----|
+        |<-- HTTP 402 + WWW-Authenticate:     |                                        |
+        |    L402 macaroon + QR + fibt... ----|                                        |
+        |                                     |                                        |
+        |== 3. External Buyer fnn v0.10.1 pays fibt... over reused 500 CKB channel ===>| (16-34 ms, 0 fee)
+        |<== Reveals 32-byte preimage (SHA-256(preimage) == payment_hash) =============|
+        |                                     |                                        |
+        |-- 4. GET /export + Auth: L402 ----->| Verify HMAC macaroon + expiry +        |
+        |      <macaroon>:<preimage>          | SHA-256(preimage) == payment_hash      |
+        |                                     |-- get_invoice(payment_hash) ---------->|
+        |                                     |<-- status=Paid, amt>=expected ---------|
+        |<-- HTTP 200 OK + Clean 1080px HD ---|                                        |
+        |    + SHA-256 Receipt (drop-safe) ---|                                        |
+```
 
 ---
 
