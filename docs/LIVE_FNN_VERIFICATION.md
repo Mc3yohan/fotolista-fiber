@@ -28,9 +28,12 @@ All three payments below settled off-chain over channel `0xaabc6d316fbe92df2905e
 
 | # | Use Case | Amount (`CKB` / Shannons) | Settlement Latency (`created_at` → `last_updated_at`) | Fee | Merchant `get_invoice` | Cryptographic Proof (`SHA-256(preimage) == payment_hash`) |
 | :---: | :--- | :--- | :---: | :---: | :---: | :--- |
-| **1** | `$0.05` HD Export (`fnn` 2-Node RPC) | `34.80 CKB` (`3,480,000,000`) | **`20 ms`** (`0x1a25673024b` → `0x1a25673025f`) | `0` | `Paid` | Hash `0x44c9c707eda9c18e...442d70f9`<br>Preimage `0xd0f421124bd5ad2e...37d46c97` |
-| **2** | `$0.005` Sub-Cent Thumbnail (`fnn` 2-Node RPC) | `3.48 CKB` (`348,000,000`) | **`16 ms`** (`0x1a256730375` → `0x1a256730385`) | `0` | `Paid` | Hash `0x7a15cf33900201ee...8c570275`<br>Preimage `0x3262731333cd8f73...998743a` |
-| **3** | `$0.05` Full Browser UI Non-Custodial L402 Flow (`CKB Tip #23,321,403`) | `34.20 CKB` (`3,419,972,641`) | **`20 ms`** | `0` | `Paid` | Hash `0xafe59c480ecb798a...674121c1`<br>Preimage `0xaafbf45cbd189ff8...60ba584f`<br>Receipt `rcpt_2c5fcfb179008aca` |
+| **1** | `$0.05` HD Export (`fnn` 2-Node RPC, Dec 8) | `34.80 CKB` (`3,480,000,000`) | **`20 ms`** (`0x1a25673024b` → `0x1a25673025f`) | `0` | `Paid` | Hash `0x44c9c707eda9c18e...442d70f9`<br>Preimage `0xd0f421124bd5ad2e...37d46c97` |
+| **2** | `$0.005` Sub-Cent Thumbnail (`fnn` 2-Node RPC, Dec 8) | `3.48 CKB` (`348,000,000`) | **`16 ms`** (`0x1a256730375` → `0x1a256730385`) | `0` | `Paid` | Hash `0x7a15cf33900201ee...8c570275`<br>Preimage `0x3262731333cd8f73...998743a` |
+| **3** | `$0.05` Full Browser UI Non-Custodial L402 Flow (`CKB Tip #23,321,403`, Dec 8) | `34.20 CKB` (`3,419,972,641`) | **`20 ms`** | `0` | `Paid` | Hash `0xafe59c480ecb798a...674121c1`<br>Preimage `0xaafbf45cbd189ff8...60ba584f`<br>Receipt `rcpt_2c5fcfb179008aca` |
+| **4** | `$0.05` Live Demo Recording — Caracas Sneaker (`CKB Tip #23,417,339`, Dec 17) | `38.64 CKB` (`3,863,987,636`) | **`34 ms`** | `0` | `Paid` | Hash `0x514dfd183a653fcf...dab19b8b3`<br>Preimage `f1f447da43485003...31402a2c` |
+| **5** | `$0.005` Live Demo Recording — Bandung Kebaya (`CKB Tip #23,417,344`, Dec 17) | `3.86 CKB` (`385,802,470`) | **`31 ms`** | `0` | `Paid` | Hash `0x19084832ff9142d7...1b361e2d`<br>Preimage `beeb18dd36ffd3d9...610a8867` |
+| **6** | `$0.05` Non-Custodial UI Proof Capture (`CKB Tip #23,417,348`, Dec 17) | `38.58 CKB` (`3,858,024,692`) | **`23 ms`** | `0` | `Paid` | Hash `0x18dbb2c8db3ffb2d...ee942402`<br>Preimage `a3d24cdb9a9c2d24...80e3e8cc` |
 
 ### Exact Off-Chain Channel Balance Conservation (Payments #1 + #2)
 - **Before payments:** `local_balance = 0x9502f9000` (`400.00 CKB`), `remote_balance = 0x0` (`0.00 CKB`), `latest_commitment_transaction_hash = 0xef42091cab80a4e7eb2505b833701dcdd4bd280dd5149e3c53f3dcadc7ffe37f`.
@@ -40,7 +43,9 @@ All three payments below settled off-chain over channel `0xaabc6d316fbe92df2905e
 
 ## 3. Full Browser UI Capture Connected to Live `fnn v0.10.1` (`live_fiber_rpc`)
 
-Captured with `FIBER_MERCHANT_RPC_URL=http://127.0.0.1:18227` and `FOTOLISTA_ENABLE_SERVER_BUYER_DEMO=false` (strict non-custodial production mode — `/api/fiber/demo-pay` returns `403`, real `fibt34199726411p...` invoice paid by an independent external buyer `fnn v0.10.1` node, preimage verified via `Authorization: L402 <macaroon>:<preimage>`):
+Captured with `FIBER_MERCHANT_RPC_URL=http://127.0.0.1:18227` and `FOTOLISTA_ENABLE_SERVER_BUYER_DEMO=false` (strict non-custodial production mode — `/api/fiber/demo-pay` returns `403` and the Demo button is hidden in the UI; the real `fibt...` invoice is paid by an independent external buyer `fnn v0.10.1` node, and the revealed 32-byte preimage is verified via `Authorization: L402 <macaroon>:<preimage>`):
+
+> *Latency reporting note:* In strict non-custodial mode, the merchant node only receives the settled invoice via `get_invoice` and does not observe the buyer's outbound `send_payment` start timestamp — therefore the merchant UI and ledger honestly report **`external`** (`external Fiber wallet`), while the buyer node's own `get_payment` RPC recorded **`16–20 ms`** end-to-end TLC settlement latency.
 
 ![FotoLista Live fnn v0.10.1 CKB Pudge Testnet Proof](../assets/live_fnn_v0101_unlocked.png)
 

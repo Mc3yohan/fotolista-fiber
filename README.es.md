@@ -12,13 +12,14 @@ Construido desde cero en diciembre de 2026 para **Show Me the Use Case: Fiber Ne
 - **Protocolo HTTP `402` (`L402`) real:** `GET /api/jobs/{id}/export` responde `402 Payment Required` con `WWW-Authenticate: L402 macaroon="...", invoice="..."`, código QR y conversión determinista `Decimal` de USD a CKB/Shannons.
 - **Verificación criptográfica server-side:** macaroons firmados con `HMAC-SHA256` ligados al pedido y validación `SHA-256(preimage) == payment_hash` más verificación de estado `Paid`.
 - **Recuperación móvil sin doble cobro:** si falla el 4G tras pagar, reenviar el mismo encabezado `L402` recupera la foto HD sin cobrar dos veces.
-- **Integración dual honesta y verificada en vivo:** consulta en vivo el bloque actual de **CKB Pudge Testnet** (`https://testnet.ckb.dev/rpc`) y el precio `CKB/USDT`; **probado en vivo con 2 nodos reales `fnn v0.10.1` y canal on-chain de `500 CKB`** ([TX Pudge `0xdc0953bc...`](https://pudge.explorer.nervos.org/transaction/0xdc0953bc688676af3b981189b2b6681621627b6e81022b65383f0324fc7d1440), pagos reales en **`16–20 ms`**, ver [docs/LIVE_FNN_VERIFICATION.md](docs/LIVE_FNN_VERIFICATION.md)) y con modo `demo_channel_simulator` claramente etiquetado para pruebas públicas en web sin nodo local.
+- **Enfoque honesto v1 (cero GPU, ~99% margen bruto):** El motor de estudio v1 ejecuta balance de blancos Gray-World, rescate de sombras, desenfoque óptico retrato y tarjetas de catálogo `1080×1080` y Estado `1080×1920` sin GPU, haciendo viable cobrar `USD 0.05` desde el día 1. El recorte de fondo con IA/GPU queda documentado como hoja de ruta post-hackathon.
+- **Integración dual honesta y verificada en vivo:** consulta en vivo el bloque actual de **CKB Pudge Testnet** (`https://testnet.ckb.dev/rpc`) y el precio `CKB/USD` (CoinGecko → OKX → Binance); **probado en vivo con 2 nodos reales `fnn v0.10.1` y canal on-chain de `500 CKB`** ([TX Pudge `0xdc0953bc...`](https://pudge.explorer.nervos.org/transaction/0xdc0953bc688676af3b981189b2b6681621627b6e81022b65383f0324fc7d1440), pagos reales en **`16–20 ms`**, ver [docs/LIVE_FNN_VERIFICATION.md](docs/LIVE_FNN_VERIFICATION.md)) y con modo `demo_channel_simulator` claramente etiquetado para pruebas públicas en web sin nodo local.
 
 ## Ejecución Rápida
 ```bash
 cp .env.example .env
 pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --env-file .env
 ```
 Pruebas:
 ```bash

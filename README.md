@@ -15,6 +15,7 @@ Built from scratch in December 2026 for **Show Me the Use Case: Fiber Network Pr
 Millions of independent fashion, footwear, and beauty resellers across **Venezuela / Latin America** and **Indonesia (35.9M+ QRIS UMKM merchants)** sell 10–50 products per week directly over WhatsApp Status and WhatsApp Business Catalogs.
 
 - **Pain:** Raw photos shot on dim tables or beds cut conversion. Existing photo-studio apps (Photoroom Pro, Canva Pro, Adobe) lock clean HD exports behind **`$12–$20/month` international credit-card subscriptions** that unbanked or card-restricted social resellers cannot pay — and do not need for occasional batch uploads.
+- **Honest v1 Product Scope:** FotoLista v1 intentionally uses a **zero-GPU deterministic color-grading & studio catalog card engine** (Gray-World white balance, adaptive shadow-lift curve, optical portrait DoF bokeh, branded price/WhatsApp footer for `1080×1080` Catalog & `1080×1920` Status cards). That keeps compute cost near zero so **`$0.05/export` earns ~99% gross margin** from Day 1, while GPU AI cutout & garment-on-model presets sit cleanly on the post-hackathon roadmap.
 - **Why Credit Cards Fail Here:** Charging `$0.05` on Stripe/cards triggers a `$0.30 + 2.9%` minimum fee (**600%+ fee** — economically impossible). L1 crypto transactions cost more in gas than the photo itself and wait on block confirmations.
 - **Why Nervos Fiber Network Solves It:** A reusable Fiber payment channel settles repeated `$0.05` and `$0.005` **HTTP 402 (`L402`)** invoices off-chain in milliseconds for fractions of a cent — with zero user signup, zero recurring subscription, and automatic receipt recovery if mobile 4G drops mid-download.
 
@@ -56,10 +57,10 @@ Millions of independent fashion, footwear, and beauty resellers across **Venezue
 
 | Component | Status on Public Hosted Interface | Status When Connected to Local `fnn` Nodes |
 | :--- | :--- | :--- |
-| Studio Image Pipeline (`1080×1080` & `1080×1920` Pillow) | **100% Live** (real uploads & samples) | **100% Live** |
-| HTTP `402` Challenge + HMAC-SHA256 Macaroons + `SHA-256(preimage)` Check | **100% Live** | **100% Live** |
-| CKB Pudge Testnet Tip Block (`testnet.ckb.dev/rpc`) & `CKB/USDT` Spot Rate | **Live with Documented Fallback** (falls back to static reference rate if upstream ticker is unreachable; source reported in `/api/health`) | **Live with Documented Fallback** |
-| Idempotent Reconnect Recovery & Reusable Channel Ledger / CSV | **Live (In-Memory Session)** — recovers within macaroon expiry window (`15 min`) and bounded LRU cache (`500` receipts) | **Live (In-Memory Session)** |
+| Studio Image Pipeline (`1080×1080` & `1080×1920` zero-GPU color grading + branded WhatsApp catalog cards) | **100% Live** (real uploads & photographic reseller samples) | **100% Live** |
+| HTTP `402` Challenge + HMAC-SHA256 Macaroons + `SHA-256(preimage)` + Amount Verification | **100% Live** | **100% Live** |
+| CKB Pudge Testnet Tip Block (`testnet.ckb.dev/rpc`) & `CKB/USD` Spot Rate | **Live Multi-Source Fallback** (CoinGecko → OKX → Binance → static reference; active source exposed in `/api/health`) | **Live Multi-Source Fallback** |
+| Idempotent Reconnect Recovery & Reusable Channel Ledger / CSV | **Live (Bounded In-Memory Session)** — recovers within macaroon expiry window (`15 min`) and bounded RAM cache (`40` jobs / `100` receipts / `12` cached HD renders, deterministic re-render on recovery) | **Live (Bounded In-Memory Session)** |
 | Fiber Payment Channel Settlement (`send_payment` / `get_invoice`) | **Hosted Demo Channel Simulator** (explicitly badged `Demo Sim` / `demo_channel_simulator`, pre-funded `500 CKB` reusable demo channel because no public shared LSP is hosted) | **100% Live Fiber RPC** when `FIBER_MERCHANT_RPC_URL` is set in `.env` (server-side `/api/fiber/demo-pay` is locked behind `403` by default in live mode so external users pay from their own Fiber wallet and paste their preimage) |
 
 ---
@@ -73,8 +74,10 @@ cp .env.example .env
 python -m venv .venv
 # Windows: .venv\Scripts\activate | Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --env-file .env
 ```
+
+> `app/config.py` also auto-loads `.env` (without overriding existing OS environment variables) and automatically replaces example `replace-with-*` placeholder secrets with a fresh cryptographic key at boot.
 
 Open `http://127.0.0.1:8000` (switch between **EN**, **ES**, and **ID Bahasa** in the top right).
 

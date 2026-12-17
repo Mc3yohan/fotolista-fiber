@@ -46,7 +46,7 @@ class TestFotoListaL402EndToEnd(unittest.TestCase):
             "/api/jobs",
             data={
                 "sample_id": "dress_bandung",
-                "product_title": "Kebayak Linen Dress",
+                "product_title": "Kebaya Linen Dress",
                 "price_label": "Rp 285.000",
                 "store_handle": "@bandung.umkm",
                 "theme": "warm_boutique",
@@ -132,7 +132,7 @@ class TestFotoListaL402EndToEnd(unittest.TestCase):
         self.assertEqual(ledger["exports_unlocked"], 2)
         csv_resp = self.client.get("/api/ledger.csv")
         self.assertEqual(csv_resp.status_code, 200)
-        self.assertIn("Kebayak Linen Dress", csv_resp.text)
+        self.assertIn("Kebaya Linen Dress", csv_resp.text)
 
     def test_invalid_file_upload_rejected_cleanly(self) -> None:
         resp = self.client.post(
@@ -257,6 +257,67 @@ class TestFotoListaL402EndToEnd(unittest.TestCase):
             self.assertEqual(calls, ["new_invoice", "send_payment", "get_payment", "list_channels"])
 
         asyncio.run(_run())
+
+    def test_healthz_status_9x16_parity_and_underpayment_rejection(self) -> None:
+        import asyncio
+        import base64
+        import io
+        from PIL import Image
+        from app.fiber_client import FiberPaymentClient
+
+        # 1. Fast liveness probe returns 200 immediately
+        hz = self.client.get("/healthz")
+        self.assertEqual(hz.status_code, 200)
+        self.assertEqual(hz.json()["status"], "ok")
+
+        # 2. 9:16 Status format keeps exact before/after aspect parity (540x960)
+        job_resp = self.client.post(
+            "/api/jobs",
+            data={
+                "sample_id": "bag_bogota",
+                "product_title": "Bolso Cuero Artesanal",
+                "price_label": "$38 USD",
+                "store_handle": "@cuero.latam",
+                "theme": "white_studio",
+                "export_format": "status_9x16",
+            },
+        )
+        self.assertEqual(job_resp.status_code, 200)
+        job = job_resp.json()
+        orig_raw = base64.b64decode(job["original_preview_b64"].split(",", 1)[1])
+        studio_raw = base64.b64decode(job["studio_preview_b64"].split(",", 1)[1])
+        with Image.open(io.BytesIO(orig_raw)) as im_o, Image.open(io.BytesIO(studio_raw)) as im_s:
+            self.assertEqual(im_o.size, (540, 960))
+            self.assertEqual(im_s.size, (540, 960))
+
+        # 3. Live verify_invoice_settled rejects underpaid invoices
+        class UnderpaidFiberClient(FiberPaymentClient):
+            async def _rpc_call(self, rpc_url, method, params):  # type: ignore[override]
+                if method == "get_invoice":
+                    return {
+                        "status": "Paid",
+                        "invoice": {"amount": hex(1_000_000_000)},  # 10 CKB < 25 CKB expected
+                    }
+                raise AssertionError(method)
+
+        async def _check_underpay() -> None:
+            fc = UnderpaidFiberClient(merchant_rpc_url="http://127.0.0.1:18227")
+            ok_exact, _ = await fc.verify_invoice_settled("a" * 64, expected_shannons=1_000_000_000)
+            ok_under, _ = await fc.verify_invoice_settled("a" * 64, expected_shannons=2_500_000_000)
+            self.assertTrue(ok_exact)
+            self.assertFalse(ok_under)
+
+        asyncio.run(_check_underpay())
+
+    def test_placeholder_l402_secret_rejected_and_regenerated(self) -> None:
+        import os
+        from unittest.mock import patch
+        from app.config import load_settings
+
+        with patch.dict(os.environ, {"FOTOLISTA_L402_SECRET": "replace-with-a-random-32-byte-secret"}):
+            loaded = load_settings()
+            self.assertNotEqual(loaded.l402_root_secret, "replace-with-a-random-32-byte-secret")
+            self.assertGreaterEqual(len(loaded.l402_root_secret), 32)
 
 
 if __name__ == "__main__":
