@@ -54,9 +54,13 @@
 
 ### Non-Crypto Merchant Onboarding & Channel Bootstrap Math (Solving the Cold-Start Problem)
 Asking an unbanked Caracas or Bandung reseller to buy CKB on an exchange, install a node, and lock a minimum L1 funding cell would kill conversion. FotoLista solves this with a **Hosted Fiber LSP Channel Sponsorship** model (Post-Hackathon Month 1):
-1. **Local Fiat/Stablecoin Top-Up:** Reseller tops up a prepaid **$2.00 – $5.00 balance** (40–100 HD exports) via **Pago Móvil / Binance P2P USDT** in Venezuela or a **licensed local QRIS payment aggregator** in Indonesia.
-2. **Amortized Single L1 Channel Open:** The Hosted LSP opens **one** Fiber channel per active reseller using RGB++ stablecoin liquidity (USD/IDR pegged, eliminating CKB volatility). Because one CKB L1 channel-open TX costs **`<$0.002`** in network fee and is amortized across **40–100+ `$0.05` exports**, the onboarding cost stays below **`0.1%`** of gross volume.
-3. **Zero-GPU Margin Discipline (`~99%` Gross Margin at `$0.05`):** FotoLista v1 intentionally runs pure CPU optical color grading, portrait DoF, and catalog card framing (<200 ms/image on commodity CPU) so the business is profitable at `$0.05/export` from Day 1 — reserving higher-margin GPU background-removal / try-on presets (`$0.10–$0.15`) for Month 2 once channel liquidity is proven.
+1. **Local Fiat/Stablecoin Top-Up:** Reseller tops up a prepaid **$2.00 – $5.00 balance** (40–100 HD exports) via **Pago Móvil / Binance P2P USDT** in Venezuela or a **Bank Indonesia-licensed QRIS payment aggregator** in Indonesia.
+2. **Amortized Single L1 Channel Open (CKB State-Capacity Accounting):** The Hosted LSP opens **one** Fiber channel per active reseller using **xUDT** stablecoin liquidity (the CKB asset standard routed by Fiber's `udt_type_script`, onto which RGB++ USD/IDR stablecoins leap to eliminate CKB price volatility). Each channel open pays **`<$0.002`** in L1 TX fees and locks **~142–200 CKB (~$0.25–$0.30) of refundable state-capacity working capital** per xUDT funding cell — fully recovered by the LSP when an inactive channel is closed, keeping net onboarding cost below **`0.1%`** of volume across 40–100+ exports.
+3. **Why Fiber Network Instead of a Centralized Postgres Credits Table?**
+   - **Zero-account, wallet-native L402 API:** Any Fiber wallet, external WhatsApp Bot, or AI reseller agent can pay `$0.05` or `$0.005` per photo via standard HTTP 402 with zero registration, zero custodial balance lock-in, and cryptographic proof-of-payment (`SHA-256` preimage).
+   - **Cross-border unbanked self-custody:** Venezuelan & global crypto-native resellers pay directly from self-custodial Fiber channels with zero card networks or chargebacks.
+   - **Reusable multi-app balance:** A reseller's single Fiber channel works across FotoLista and any other Fiber-enabled commerce tool, instead of trapping `$5` inside disconnected SaaS silos.
+4. **Zero-GPU Margin Discipline (`~99%` Direct L402 / `~95–98%` QRIS-Bridged):** FotoLista v1 intentionally runs pure CPU optical color grading, portrait DoF, and catalog card framing (<200 ms/image on commodity CPU), earning **`~99%` gross margin on direct Fiber L402 payments** (and **`~95–98%`** on QRIS-bridged top-ups after 0.3%–0.7% Bank Indonesia QRIS MDR + hosting) — reserving higher-ticket GPU background-removal / try-on presets (`$0.10–$0.15`) for Month 2 once channel liquidity is proven.
 
 ---
 
@@ -70,14 +74,14 @@ Asking an unbanked Caracas or Bandung reseller to buy CKB on an exchange, instal
    - Measure real willingness-to-pay via a frictionless local top-up bridge (Pago Móvil / USDT -> pre-funded Hosted Fiber LSP channel so resellers never manage seed phrases).
    - **Validation Target KPI:** 5 paying resellers, >=3 returning with a second weekly inventory drop.
 2. **Step 2 — Organic WhatsApp Viral Loop (Weeks 3–6 Post-Hackathon, Planned Feature):**
-   - Free previews include a subtle *"Made with FotoLista — $0.05/photo"* badge; paying resellers unlock watermark-free exports and earn **5 free HD export credits** for every reseller they refer via a single WhatsApp share link (referral tracker scheduled for Month 1).
+   - Today's free previews carry a diagonal preview watermark (`FotoLista PREVIEW · Unlock HD $0.05 via Fiber L402`); in Month 1 we will add an optional shareable referral footer awarding **5 free HD export credits** for every reseller referred via WhatsApp.
 3. **Step 3 — Bandung UMKM & Hosted LSP Scale (Months 2–4):**
-   - Partner with one Bandung UMKM fashion community admin to launch the **Bahasa Indonesia** landing flow with QRIS-to-Fiber Hosted LSP top-ups (`fiber-lsp-sdk` + RGB++ stablecoin channels so merchant balances stay pegged to IDR/USD without CKB price volatility).
+   - Partner with one Bandung UMKM fashion community admin to launch the **Bahasa Indonesia** landing flow with QRIS-to-Fiber Hosted LSP top-ups (`fiber-lsp-sdk` + **xUDT / RGB++** stablecoin channels so merchant balances stay pegged to IDR/USD without CKB price volatility).
 
 ---
 
 ## 5. Technical & Product Roadmap (Post-Hackathon)
 
-- **Month 1:** Hosted Fiber LSP integration (`fiber-lsp-sdk` v0.11+) + RGB++ USD/IDR stablecoin channel settlement (removing CKB volatility for non-crypto merchants).
+- **Month 1:** Hosted Fiber LSP integration (`fiber-lsp-sdk` v0.11+) + **xUDT / RGB++** USD/IDR stablecoin channel settlement (removing CKB volatility for non-crypto merchants).
 - **Month 2:** GPU-accelerated background removal & garment-on-model enhancement microservice (still priced at `$0.05–$0.15` pay-per-export over L402).
 - **Month 3:** Native WhatsApp Bot intake — resellers simply forward raw photos to FotoLista's WhatsApp Business number and receive studio-ready catalog images back in 5 seconds, debited automatically from their Fiber channel.

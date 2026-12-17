@@ -8,6 +8,9 @@
 
 Built from scratch in December 2026 for **Show Me the Use Case: Fiber Network Product Hackathon**.
 
+- **1080p Live-FNN Demo Video (`1m 47s`, two real `fnn v0.10.1` Pudge payments on camera):** [Watch / Download MP4 on GitHub Release `v1.1.0`](https://github.com/Mc3yohan/fotolista-fiber/releases/download/v1.1.0/fotolista_fiber_demo_v2_1080p.mp4)
+- **Verified On-Chain 500 CKB Pudge Funding TX:** [View on Nervos Pudge Explorer (`0xdc0953bc...`)](https://pudge.explorer.nervos.org/transaction/0xdc0953bc688676af3b981189b2b6681621627b6e81022b65383f0324fc7d1440)
+
 ---
 
 ## The Problem & Target Audience
@@ -25,15 +28,15 @@ Millions of independent fashion, footwear, and beauty resellers across **Venezue
 
 ## Screenshots
 
-### Live `fnn v0.10.1` CKB Pudge Testnet Channel Proof (`live_fiber_rpc`, `16–20 ms` Real Settlement)
-> Verified live against two real `fnn v0.10.1` nodes on CKB Pudge Testnet with a real on-chain `500 CKB` Fiber funding channel ([Explorer TX `0xdc0953bc...`](https://pudge.explorer.nervos.org/transaction/0xdc0953bc688676af3b981189b2b6681621627b6e81022b65383f0324fc7d1440)), real `fibt...` invoices, and three off-chain `$0.05` & `$0.005` settlements in **`16–20 ms`** with **`0` fee**. See [docs/LIVE_FNN_VERIFICATION.md](docs/LIVE_FNN_VERIFICATION.md) for full hashes, preimages, and channel balance proofs.
+### Live `fnn v0.10.1` CKB Pudge Testnet Channel Proof (`live_fiber_rpc`, `16–34 ms` Real Settlement)
+> Verified live against two real `fnn v0.10.1` nodes on CKB Pudge Testnet with a real on-chain `500 CKB` Fiber funding channel ([Explorer TX `0xdc0953bc...`](https://pudge.explorer.nervos.org/transaction/0xdc0953bc688676af3b981189b2b6681621627b6e81022b65383f0324fc7d1440)), real `fibt...` invoices, and **six** off-chain `$0.05` & `$0.005` settlements in **`16–34 ms`** with **`0` fee** (`23–34 ms` for the 3 Dec 17 rows displayed below). See [docs/LIVE_FNN_VERIFICATION.md](docs/LIVE_FNN_VERIFICATION.md) for full hashes, preimages, and channel balance proofs.
 
 ![FotoLista Live fnn v0.10.1 Proof](assets/live_fnn_v0101_unlocked.png)
 
 ### Desktop Studio · Free Before/After Slider + Live HTTP 402 (`L402`) Challenge (`1440×900`)
 ![FotoLista Desktop L402](assets/desktop_studio_l402.png)
 
-### Unlocked Clean HD Export (`HTTP 200 OK`) & Reusable Fiber Channel Ledger
+### Unlocked Clean Exports (`$0.05` HD + `$0.005` Sub-Cent Thumb) & Reusable Fiber Channel Ledger
 ![FotoLista Unlocked & Ledger](assets/desktop_unlocked_ledger.png)
 
 ### Mobile Portrait (`375×812`, `0px` Overflow) — Bahasa Indonesia UMKM Mode
@@ -51,7 +54,7 @@ Millions of independent fashion, footwear, and beauty resellers across **Venezue
    - **Mobile Drop-Safe Recovery:** Re-submitting the same `L402` header after a dropped cellular connection returns the already-paid HD export with **zero double charge**.
 2. **Official Fiber JSON-RPC v0.10.1 Integration + Live CKB Pudge Testnet:**
    - `app/fiber_client.py` implements official Fiber JSON-RPC methods (`node_info`, `new_invoice`, `get_invoice`, `send_payment`, `get_payment` async polling, `list_channels`) for `Fibt` (Pudge Testnet) channels — verified end-to-end against two live `fnn v0.10.1` nodes ([full proof](docs/LIVE_FNN_VERIFICATION.md)).
-   - `app/ckb_pricing.py` queries live **CKB Pudge Testnet RPC** (`https://testnet.ckb.dev/rpc` `get_tip_block_number`) and live `CKB/USDT` spot rates to anchor every invoice in real time.
+   - `app/ckb_pricing.py` queries live **CKB Pudge Testnet RPC** (`https://testnet.ckb.dev/rpc` `get_tip_block_number`) and live `CKB/USD` spot rates (CoinGecko → OKX → Binance) to anchor every invoice in real time.
 
 ### Honest Scope Transparency (What Is Live vs Simulated on Public Hosted Demo)
 
@@ -60,7 +63,7 @@ Millions of independent fashion, footwear, and beauty resellers across **Venezue
 | Studio Image Pipeline (`1080×1080` & `1080×1920` zero-GPU color grading + branded WhatsApp catalog cards) | **100% Live** (real uploads & photographic reseller samples) | **100% Live** |
 | HTTP `402` Challenge + HMAC-SHA256 Macaroons + `SHA-256(preimage)` + Amount Verification | **100% Live** | **100% Live** |
 | CKB Pudge Testnet Tip Block (`testnet.ckb.dev/rpc`) & `CKB/USD` Spot Rate | **Live Multi-Source Fallback** (CoinGecko → OKX → Binance → static reference; active source exposed in `/api/health`) | **Live Multi-Source Fallback** |
-| Idempotent Reconnect Recovery & Reusable Channel Ledger / CSV | **Live (Bounded In-Memory Session)** — recovers within macaroon expiry window (`15 min`) and bounded RAM cache (`40` jobs / `100` receipts / `12` cached HD renders, deterministic re-render on recovery) | **Live (Bounded In-Memory Session)** |
+| Idempotent Reconnect Recovery & Reusable Channel Ledger / CSV | **Live (Bounded In-Memory Session)** — recovers within macaroon expiry window (`15 min`) and bounded RAM cache (`80` jobs / `100` receipts / `12` cached HD renders, deterministic re-render on recovery) | **Live (Bounded In-Memory Session)** |
 | Fiber Payment Channel Settlement (`send_payment` / `get_invoice`) | **Hosted Demo Channel Simulator** (explicitly badged `Demo Sim` / `demo_channel_simulator`, pre-funded `500 CKB` reusable demo channel because no public shared LSP is hosted) | **100% Live Fiber RPC** when `FIBER_MERCHANT_RPC_URL` is set in `.env` (server-side `/api/fiber/demo-pay` is locked behind `403` by default in live mode so external users pay from their own Fiber wallet and paste their preimage) |
 
 ---

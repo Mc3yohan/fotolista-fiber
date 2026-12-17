@@ -49,18 +49,20 @@ Two independent `fnn v0.10.1` nodes (`fotolista-merchant` and `fotolista-buyer`)
 
 ## 2. Live Off-Chain Fiber Payments Over the Same Reused Channel
 
-All three payments below settled off-chain over channel `0xaabc6d316fbe92df2905e912f3da05c907032e5c725dc8faacb3ad08fd19a7e3` with **zero L1 gas per photo**, **zero routing fee**, and **16–20 ms settlement time**:
+All **six** live off-chain payments below settled over channel `0xaabc6d316fbe92df2905e912f3da05c907032e5c725dc8faacb3ad08fd19a7e3` with **zero L1 gas per photo**, **zero routing fee**, and **`16–34 ms` settlement time** (Dec 8 batch: `16–20 ms`; Dec 17 live recording & UI proof batch: `23–34 ms`):
 
 | # | Use Case | Amount (`CKB` / Shannons) | Settlement Latency (`created_at` → `last_updated_at`) | Fee | Merchant `get_invoice` | Cryptographic Proof (`SHA-256(preimage) == payment_hash`) |
 | :---: | :--- | :--- | :---: | :---: | :---: | :--- |
 | **1** | `$0.05` HD Export (`fnn` 2-Node RPC, Dec 8) | `34.80 CKB` (`3,480,000,000`) | **`20 ms`** (`0x1a25673024b` → `0x1a25673025f`) | `0` | `Paid` | Hash `0x44c9c707eda9c18e...442d70f9`<br>Preimage `0xd0f421124bd5ad2e...37d46c97` |
-| **2** | `$0.005` Sub-Cent Thumbnail (`fnn` 2-Node RPC, Dec 8) | `3.48 CKB` (`348,000,000`) | **`16 ms`** (`0x1a256730375` → `0x1a256730385`) | `0` | `Paid` | Hash `0x7a15cf33900201ee...8c570275`<br>Preimage `0x3262731333cd8f73...998743a` |
+| **2** | `$0.005` Sub-Cent Thumbnail (`fnn` 2-Node RPC, Dec 8) | `3.48 CKB` (`348,000,000`) | **`16 ms`** (`0x1a256730375` → `0x1a256730385`) | `0` | `Paid` | Hash `0x7a15cf33900201ee...8c570275`<br>Preimage `0x3262731333cd8f73...e998743a` |
 | **3** | `$0.05` Full Browser UI Non-Custodial L402 Flow (`CKB Tip #23,321,403`, Dec 8) | `34.20 CKB` (`3,419,972,641`) | **`20 ms`** | `0` | `Paid` | Hash `0xafe59c480ecb798a...674121c1`<br>Preimage `0xaafbf45cbd189ff8...60ba584f`<br>Receipt `rcpt_2c5fcfb179008aca` |
-| **4** | `$0.05` Live Demo Recording — Caracas Sneaker (`CKB Tip #23,417,339`, Dec 17) | `38.64 CKB` (`3,863,987,636`) | **`34 ms`** | `0` | `Paid` | Hash `0x514dfd183a653fcf...dab19b8b3`<br>Preimage `f1f447da43485003...31402a2c` |
-| **5** | `$0.005` Live Demo Recording — Bandung Kebaya (`CKB Tip #23,417,344`, Dec 17) | `3.86 CKB` (`385,802,470`) | **`31 ms`** | `0` | `Paid` | Hash `0x19084832ff9142d7...1b361e2d`<br>Preimage `beeb18dd36ffd3d9...610a8867` |
-| **6** | `$0.05` Non-Custodial UI Proof Capture (`CKB Tip #23,417,348`, Dec 17) | `38.58 CKB` (`3,858,024,692`) | **`23 ms`** | `0` | `Paid` | Hash `0x18dbb2c8db3ffb2d...ee942402`<br>Preimage `a3d24cdb9a9c2d24...80e3e8cc` |
+| **4** | `$0.05` Live Demo Recording — Caracas Sneaker (`CKB Tip #23,417,339`, Dec 17) | `38.64 CKB` (`3,863,987,636`) | **`34 ms`** | `0` | `Paid` | Hash `0x514dfd183a653fcf...ab19b8b3`<br>Preimage `0xf1f447da43485003...31402a2c` |
+| **5** | `$0.005` Live Demo Recording — Bandung Kebaya (`CKB Tip #23,417,344`, Dec 17) | `3.86 CKB` (`385,802,470`) | **`31 ms`** | `0` | `Paid` | Hash `0x19084832ff9142d7...1b361e2d`<br>Preimage `0xbeeb18dd36ffd3d9...610a8867` |
+| **6** | `$0.05` Non-Custodial UI Proof Capture (`CKB Tip #23,417,348`, Dec 17) | `38.58 CKB` (`3,858,024,692`) | **`23 ms`** | `0` | `Paid` | Hash `0x18dbb2c8db3ffb2d...ee942402`<br>Preimage `0xa3d24cdb9a9c2d24...80e3e8cc` |
 
 ### Exact Off-Chain Channel Balance Conservation (Payments #1 + #2)
+> *Note on `400.00 CKB` usable balance:* On a `500 CKB` CKB Fiber funding channel, `fnn` reserves `~100 CKB` for the channel funding/commitment cell reserve (`funding_udt`/channel reserve), leaving `400.00 CKB` (`0x9502f9000` shannons) spendable off-chain.
+
 - **Before payments:** `local_balance = 0x9502f9000` (`400.00 CKB`), `remote_balance = 0x0` (`0.00 CKB`), `latest_commitment_transaction_hash = 0xef42091cab80a4e7eb2505b833701dcdd4bd280dd5149e3c53f3dcadc7ffe37f`.
 - **After `34.80 CKB + 3.48 CKB = 38.28 CKB`:** `local_balance = 0x86c04eb00` (`361.72 CKB`), `remote_balance = 0xe42aa500` (`38.28 CKB`), `latest_commitment_transaction_hash = 0x149f6c4b4b94b06a61b62e8605387c165f1b004343e3c41b5fbb919758059d40`.
 
@@ -70,7 +72,7 @@ All three payments below settled off-chain over channel `0xaabc6d316fbe92df2905e
 
 Captured with `FIBER_MERCHANT_RPC_URL=http://127.0.0.1:18227` and `FOTOLISTA_ENABLE_SERVER_BUYER_DEMO=false` (strict non-custodial production mode — `/api/fiber/demo-pay` returns `403` and the Demo button is hidden in the UI; the real `fibt...` invoice is paid by an independent external buyer `fnn v0.10.1` node, and the revealed 32-byte preimage is verified via `Authorization: L402 <macaroon>:<preimage>`):
 
-> *Latency reporting note:* In strict non-custodial mode, the merchant node only receives the settled invoice via `get_invoice` and does not observe the buyer's outbound `send_payment` start timestamp — therefore the merchant UI and ledger honestly report **`external`** (`external Fiber wallet`), while the buyer node's own `get_payment` RPC recorded **`16–20 ms`** end-to-end TLC settlement latency.
+> *Latency reporting note:* In strict non-custodial mode, the merchant node only receives the settled invoice via `get_invoice` and does not observe the buyer's outbound `send_payment` start timestamp — therefore the merchant UI and ledger honestly report **`external`** (`external Fiber wallet`), while the buyer node's own `get_payment` RPC recorded **`16–34 ms`** end-to-end TLC settlement latency across all six test payments (`23–34 ms` for the three Dec 17 rows displayed in the screenshot below).
 
 ![FotoLista Live fnn v0.10.1 CKB Pudge Testnet Proof](../assets/live_fnn_v0101_unlocked.png)
 

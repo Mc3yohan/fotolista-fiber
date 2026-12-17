@@ -123,17 +123,21 @@
       color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600;
     }
     input:focus, select:focus { outline: none; border-color: #34D399; }
+    input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible {
+      outline: 2px solid #34D399; outline-offset: 2px;
+    }
 
     /* Interactive Before / After Comparison Slider */
     .compare-stage {
-      position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: 460px;
+      position: relative; width: 100%; max-width: 460px; aspect-ratio: 1 / 1; max-height: 460px;
       border-radius: 16px; overflow: hidden; background: #020617;
-      border: 1px solid var(--border); margin-bottom: 12px;
+      border: 1px solid var(--border); margin: 0 auto 12px;
       transition: max-width 0.18s ease-out;
     }
     .compare-stage.ratio-9x16 {
-      aspect-ratio: 9 / 16; max-height: 520px; width: min(100%, 292px); margin: 0 auto 12px;
+      aspect-ratio: 9 / 16; max-height: 520px; width: min(100%, 292px); max-width: 292px; margin: 0 auto 12px;
     }
+    .compare-stage.ratio-9x16 .badge-tag { font-size: 9px; padding: 3px 6px; }
     .notice-err {
       margin-top: 10px; padding: 10px 12px; border-radius: 12px; font-size: 12px; font-weight: 700;
       background: rgba(251,113,133,0.14); border: 1px solid rgba(251,113,133,0.45); color: #FECDD3;
@@ -212,9 +216,9 @@
         <span class="pill" id="pill-tip">CKB Pudge: ...</span>
         <span class="pill pill-green" id="pill-chan">Channel: ...</span>
         <div class="lang-bar" role="group" aria-label="Language">
-          <button class="lang-btn active" data-lang="en" type="button">EN</button>
-          <button class="lang-btn" data-lang="es" type="button">ES</button>
-          <button class="lang-btn" data-lang="id" type="button">ID</button>
+          <button class="lang-btn active" data-lang="en" aria-pressed="true" type="button">EN</button>
+          <button class="lang-btn" data-lang="es" aria-pressed="false" type="button">ES</button>
+          <button class="lang-btn" data-lang="id" aria-pressed="false" type="button">ID</button>
         </div>
       </div>
     </header>
@@ -237,7 +241,7 @@
         </div>
         <div class="econ-card">
           <div class="econ-lbl" id="t-e3-lbl">Stripe / Card Minimum on $0.05</div>
-          <div class="econ-val bad">$0.30 (600% fee)</div>
+          <div class="econ-val bad" id="t-e3-val">$0.30 (600% fee)</div>
           <div class="econ-sub" id="t-e3-sub">Economically impossible on cards</div>
         </div>
       </div>
@@ -313,17 +317,17 @@
         <div class="notice-err hidden" id="export-error" role="alert"></div>
 
         <div class="l402-box hidden" id="l402-box">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
             <strong style="font-size:13px;color:var(--blue);" id="l402-heading">HTTP 402 Payment Required · Fiber L402 Challenge</strong>
             <span class="pill" id="l402-mode-pill">demo_channel_simulator</span>
           </div>
           <div class="l402-grid">
             <img id="l402-qr" class="qr-img" alt="Fiber Invoice QR Code" />
             <div>
-              <div class="kv"><span>Amount</span><span id="c-amt">—</span></div>
-              <div class="kv"><span>Shannons</span><span id="c-shan">—</span></div>
-              <div class="kv"><span>CKB Pudge Tip</span><span id="c-tip">—</span></div>
-              <div class="kv"><span>Payment Hash</span><span id="c-hash">—</span></div>
+              <div class="kv"><span id="kv-amt">Amount</span><span id="c-amt">—</span></div>
+              <div class="kv"><span id="kv-shan">Shannons</span><span id="c-shan">—</span></div>
+              <div class="kv"><span id="kv-tip">CKB Pudge Tip</span><span id="c-tip">—</span></div>
+              <div class="kv"><span id="kv-hash">Payment Hash</span><span id="c-hash">—</span></div>
               <div class="code-line mono" id="c-header">—</div>
             </div>
           </div>
@@ -401,7 +405,17 @@
         e2Lbl: "Sub-Cent Micro-Export",
         e2Sub: "Same channel · Zero L1 gas per photo",
         e3Lbl: "Stripe / Card Minimum on $0.05",
+        e3Val: "$0.30 (600% fee)",
         e3Sub: "Economically impossible on cards",
+        l402Heading: "HTTP 402 Payment Required · Fiber L402 Challenge",
+        kvAmt: "Amount",
+        kvShan: "Shannons",
+        kvTip: "CKB Pudge Tip",
+        kvHash: "Payment Hash",
+        sTitleHd: "HTTP 200 OK · Preimage Verified · Clean HD Unlocked!",
+        sTitleMicro: "HTTP 200 OK · Preimage Verified · Sub-Cent Thumb Unlocked!",
+        sTitleRec: "HTTP 200 OK · Reconnect Recovered (Zero Double Charge!)",
+        btnDlThumb: "Download Clean Thumb JPEG",
         step1: "1. Pick a Reseller Sample or Upload a Real Photo",
         step2: "2. Free Before/After Preview & L402 Instant Unlock",
         lblFile: "Upload Product Photo (JPG/PNG/WEBP)",
@@ -450,7 +464,17 @@
         e2Lbl: "Miniatura Sub-Centavo",
         e2Sub: "Mismo canal · Cero gas L1 por foto",
         e3Lbl: "Mínimo Tarjeta/Stripe en $0.05",
+        e3Val: "$0.30 (600% comisión)",
         e3Sub: "Inviable económicamente con tarjetas",
+        l402Heading: "HTTP 402 Pago Requerido · Reto Fiber L402",
+        kvAmt: "Monto",
+        kvShan: "Shannons",
+        kvTip: "Bloque CKB Pudge",
+        kvHash: "Hash de Pago",
+        sTitleHd: "HTTP 200 OK · Preimagen Verificada · ¡HD Limpio Desbloqueado!",
+        sTitleMicro: "HTTP 200 OK · Preimagen Verificada · ¡Miniatura Sub-Centavo Lista!",
+        sTitleRec: "HTTP 200 OK · Reconexión Recuperada (¡Cero Doble Cobro!)",
+        btnDlThumb: "Descargar Miniatura JPEG",
         step1: "1. Elige una muestra real o sube la foto de tu prenda",
         step2: "2. Antes/Después Gratis y Desbloqueo Instantáneo L402",
         lblFile: "Subir Foto del Producto (JPG/PNG/WEBP)",
@@ -499,7 +523,17 @@
         e2Lbl: "Ekspor Mikro Sub-Sen",
         e2Sub: "Kanal sama · Nol biaya gas L1 per foto",
         e3Lbl: "Minimum Kartu/Stripe untuk $0.05",
+        e3Val: "$0.30 (biaya 600%)",
         e3Sub: "Mustahil secara ekonomi dengan kartu",
+        l402Heading: "HTTP 402 Pembayaran Diperlukan · Tantangan Fiber L402",
+        kvAmt: "Jumlah",
+        kvShan: "Shannons",
+        kvTip: "Blok CKB Pudge",
+        kvHash: "Hash Pembayaran",
+        sTitleHd: "HTTP 200 OK · Preimage Terverifikasi · HD Bersih Terbuka!",
+        sTitleMicro: "HTTP 200 OK · Preimage Terverifikasi · Thumbnail Sub-Sen Terbuka!",
+        sTitleRec: "HTTP 200 OK · Pemulihan Koneksi Berhasil (Nol Tagihan Ganda!)",
+        btnDlThumb: "Unduh Thumbnail JPEG",
         step1: "1. Pilih Contoh Produk UMKM atau Unggah Foto Asli",
         step2: "2. Pratinjau Sebelum/Sesudah Gratis & Buka via L402",
         lblFile: "Unggah Foto Produk (JPG/PNG/WEBP)",
@@ -553,6 +587,9 @@
     let lastTier = "hd_export";
     let lastReceiptId = null;
     let lastLedgerCount = 0;
+    let lastReceiptTier = "hd_export";
+    let lastReceiptRecovered = false;
+    let previewDirty = false;
     let activeSeq = 0;
     let serverBuyerDemoEnabled = true;
     let isSimMode = true;
@@ -587,7 +624,11 @@
       currentLang = I18N[code] ? code : 'en';
       const t = I18N[currentLang];
       document.documentElement.lang = currentLang;
-      document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === currentLang));
+      document.querySelectorAll('.lang-btn').forEach(b => {
+        const isAct = b.dataset.lang === currentLang;
+        b.classList.toggle('active', isAct);
+        b.setAttribute('aria-pressed', String(isAct));
+      });
       document.getElementById('t-subtitle').textContent = t.subtitle;
 
       const heroEl = document.getElementById('t-hero');
@@ -603,7 +644,13 @@
       document.getElementById('t-e2-lbl').textContent = t.e2Lbl;
       document.getElementById('t-e2-sub').textContent = t.e2Sub;
       document.getElementById('t-e3-lbl').textContent = t.e3Lbl;
+      document.getElementById('t-e3-val').textContent = t.e3Val;
       document.getElementById('t-e3-sub').textContent = t.e3Sub;
+      document.getElementById('l402-heading').textContent = t.l402Heading;
+      document.getElementById('kv-amt').textContent = t.kvAmt;
+      document.getElementById('kv-shan').textContent = t.kvShan;
+      document.getElementById('kv-tip').textContent = t.kvTip;
+      document.getElementById('kv-hash').textContent = t.kvHash;
       document.getElementById('t-step1').textContent = t.step1;
       document.getElementById('t-step2').textContent = t.step2;
       document.getElementById('t-lbl-file').textContent = t.lblFile;
@@ -624,7 +671,12 @@
       document.getElementById('btn-unlock-preimage').textContent = t.btnVerify;
       document.getElementById('inp-ext-preimage').placeholder = t.extPlaceholder;
       document.getElementById('live-pay-hint').textContent = t.liveHint;
-      document.getElementById('btn-dl-img').textContent = t.btnDlImg;
+      document.getElementById('btn-dl-img').textContent = lastReceiptTier === 'subcent_thumb' ? t.btnDlThumb : t.btnDlImg;
+      if (!document.getElementById('success-box').classList.contains('hidden')) {
+        document.getElementById('s-title').textContent = lastReceiptRecovered
+          ? t.sTitleRec
+          : (lastReceiptTier === 'subcent_thumb' ? t.sTitleMicro : t.sTitleHd);
+      }
       document.getElementById('btn-recover').textContent = t.btnRecover;
       document.getElementById('btn-dl-rcpt').textContent = t.btnDlRcpt;
       document.getElementById('t-ledger-title').textContent = t.ledgerTitle;
@@ -744,6 +796,7 @@
         if (seq !== activeSeq) return;
         if (!resp.ok) throw new Error(data.detail || `Preview failed (HTTP ${resp.status})`);
         currentJob = data;
+        previewDirty = false;
         currentChallenge = null;
         lastL402Auth = null;
         document.getElementById('compare-stage').classList.toggle('ratio-9x16', data.export_format === 'status_9x16');
@@ -762,11 +815,15 @@
 
     async function requestExportChallenge(tier, isRetry = false) {
       showError('export-error', '');
-      if (!currentJob) await createPreview();
+      if (!currentJob || previewDirty) await createPreview();
       if (!currentJob) return;
       const seq = ++activeSeq;
       const jobId = currentJob.job_id;
       lastTier = tier;
+      const hdBtn = document.getElementById('btn-export-hd');
+      const micBtn = document.getElementById('btn-export-micro');
+      hdBtn.disabled = true;
+      micBtn.disabled = true;
       try {
         const resp = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/export?tier=${encodeURIComponent(tier)}`);
         const data = await parseJsonSafe(resp);
@@ -779,12 +836,13 @@
           throw new Error(data.detail || `Expected HTTP 402 challenge, got HTTP ${resp.status}`);
         }
         currentChallenge = data;
+        document.getElementById('inp-ext-preimage').value = '';
         document.getElementById('l402-box').classList.remove('hidden');
         document.getElementById('success-box').classList.add('hidden');
         document.getElementById('l402-mode-pill').textContent = data.fiber_mode;
         isSimMode = data.fiber_mode === 'demo_channel_simulator';
         updatePayButtonLabel();
-        const showDemoPay = data.fiber_mode !== 'live_fiber_rpc' || serverBuyerDemoEnabled;
+        const showDemoPay = isSimMode;
         document.getElementById('btn-pay-fiber').classList.toggle('hidden', !showDemoPay);
         document.getElementById('live-pay-hint').classList.toggle('hidden', showDemoPay);
         document.getElementById('l402-qr').src = data.qr_data_url;
@@ -796,6 +854,9 @@
           `HTTP 402 Payment Required · WWW-Authenticate: L402 macaroon="${data.macaroon.slice(0, 22)}...", invoice="${data.invoice.slice(0, 26)}..."`;
       } catch (err) {
         if (seq === activeSeq) showError('export-error', 'Invoice error: ' + err.message);
+      } finally {
+        hdBtn.disabled = false;
+        micBtn.disabled = false;
       }
     }
 
@@ -843,10 +904,13 @@
       if (!resp.ok) throw new Error(rcpt.detail || `L402 verification failed (HTTP ${resp.status})`);
 
       lastReceiptId = rcpt.receipt_id;
+      lastReceiptTier = rcpt.tier || tier;
+      lastReceiptRecovered = Boolean(rcpt.recovered_without_double_charge);
+      const t = I18N[currentLang] || I18N.en;
       document.getElementById('success-box').classList.remove('hidden');
-      document.getElementById('s-title').textContent = rcpt.recovered_without_double_charge
-        ? 'HTTP 200 OK · Reconnect Recovered (Zero Double Charge!)'
-        : 'HTTP 200 OK · Preimage Verified · Clean HD Unlocked!';
+      document.getElementById('s-title').textContent = lastReceiptRecovered
+        ? t.sTitleRec
+        : (lastReceiptTier === 'subcent_thumb' ? t.sTitleMicro : t.sTitleHd);
       const latBadge = rcpt.fiber_mode === 'demo_channel_simulator'
         ? `sim ${rcpt.latency_ms}ms · fee ${rcpt.fee_shannons} shannons`
         : (rcpt.latency_ms > 0
@@ -857,6 +921,7 @@
       const dl = document.getElementById('btn-dl-img');
       dl.href = rcpt.hd_image_b64;
       dl.download = rcpt.filename;
+      dl.textContent = lastReceiptTier === 'subcent_thumb' ? t.btnDlThumb : t.btnDlImg;
       document.getElementById('s-proof').textContent =
         `${rcpt.receipt_id} · sha256:${rcpt.receipt_sha256.slice(0, 18)}... · macaroon:${rcpt.macaroon_verified} · preimage:${rcpt.preimage_verified} · mode:${rcpt.fiber_mode}`;
       await refreshHealthAndLedger();
@@ -879,6 +944,13 @@
       document.getElementById('inp-theme').value = s.theme;
       createPreview();
     }));
+
+    ['inp-file', 'inp-format', 'inp-theme'].forEach(id => {
+      document.getElementById(id).addEventListener('change', () => createPreview());
+    });
+    ['inp-title', 'inp-price', 'inp-handle'].forEach(id => {
+      document.getElementById(id).addEventListener('input', () => { previewDirty = true; });
+    });
 
     document.getElementById('btn-preview').addEventListener('click', createPreview);
     document.getElementById('btn-export-hd').addEventListener('click', () => requestExportChallenge('hd_export'));
