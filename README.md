@@ -9,7 +9,7 @@
 Built from scratch in December 2026 for **Show Me the Use Case: Fiber Network Product Hackathon**.
 
 - **Live Hosted Demo (`Render Free`):** [https://fotolista-fiber.onrender.com](https://fotolista-fiber.onrender.com) *(first load may take ~30–50s if the free container is waking from sleep)*
-- **1080p Live-FNN Demo Video (`1m 47s`, two real `fnn v0.10.1` Pudge payments on camera):** [Watch / Download MP4 on GitHub Release `v1.2.0`](https://github.com/Mc3yohan/fotolista-fiber/releases/download/v1.2.0/fotolista_fiber_demo_v2_1080p.mp4)
+- **1080p Live-FNN Demo Video (`1m 48s`, Light/Dark UI + two real `fnn v0.10.1` Pudge payments in `13–14 ms` on camera):** [Watch / Download MP4 on GitHub Release `v2.0.0`](https://github.com/Mc3yohan/fotolista-fiber/releases/download/v2.0.0/fotolista_fiber_demo_v3_1080p.mp4)
 - **Verified On-Chain 500 CKB Pudge Funding TX:** [View on Nervos Pudge Explorer (`0xdc0953bc...`)](https://pudge.explorer.nervos.org/transaction/0xdc0953bc688676af3b981189b2b6681621627b6e81022b65383f0324fc7d1440)
 
 ---
@@ -29,15 +29,15 @@ Millions of independent fashion, footwear, and beauty resellers across **Venezue
 
 ## Screenshots
 
-### Live `fnn v0.10.1` CKB Pudge Testnet Channel Proof (`live_fiber_rpc`, `16–34 ms` Real Settlement)
-> Verified live against two real `fnn v0.10.1` nodes on CKB Pudge Testnet with a real on-chain `500 CKB` Fiber funding channel ([Explorer TX `0xdc0953bc...`](https://pudge.explorer.nervos.org/transaction/0xdc0953bc688676af3b981189b2b6681621627b6e81022b65383f0324fc7d1440)), real `fibt...` invoices, and **six** off-chain `$0.05` & `$0.005` settlements in **`16–34 ms`** with **`0` fee** (`23–34 ms` for the 3 Dec 17 rows displayed below). See [docs/LIVE_FNN_VERIFICATION.md](docs/LIVE_FNN_VERIFICATION.md) for full hashes, preimages, and channel balance proofs.
+### Live `fnn v0.10.1` CKB Pudge Testnet Channel Proof (`live_fiber_rpc`, `13–34 ms` Real Settlement)
+> Verified live against two real `fnn v0.10.1` nodes on CKB Pudge Testnet with a real on-chain `500 CKB` Fiber funding channel ([Explorer TX `0xdc0953bc...`](https://pudge.explorer.nervos.org/transaction/0xdc0953bc688676af3b981189b2b6681621627b6e81022b65383f0324fc7d1440)), real `fibt...` invoices, and **nine** off-chain `$0.05` & `$0.005` settlements in **`13–34 ms`** with **`0` fee** (`13–14 ms` for the 3 Dec 17 v2.0.0 rows displayed below). See [docs/LIVE_FNN_VERIFICATION.md](docs/LIVE_FNN_VERIFICATION.md) for full hashes, preimages, and channel balance proofs.
 
 ![FotoLista Live fnn v0.10.1 Proof](assets/live_fnn_v0101_unlocked.png)
 
-### Desktop Studio · Free Before/After Slider + Live HTTP 402 (`L402`) Challenge (`1440×900`)
+### Editorial Light Mode · Direct-Manipulation Before/After Handle + Live HTTP 402 (`L402`) Checkout (`1440×900`)
 ![FotoLista Desktop L402](assets/desktop_studio_l402.png)
 
-### Unlocked Clean Exports (`$0.05` HD + `$0.005` Sub-Cent Thumb) & Reusable Fiber Channel Ledger
+### Dark Mode · Expanded Advanced Studio, Unlocked Clean Export & Collapsed Protocol Inspector Ledger
 ![FotoLista Unlocked & Ledger](assets/desktop_unlocked_ledger.png)
 
 ### Mobile Portrait (`375×812`, `0px` Overflow) — Bahasa Indonesia UMKM Mode
