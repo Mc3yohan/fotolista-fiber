@@ -61,6 +61,8 @@ class FiberPaymentClient:
         self._invoices: OrderedDict[str, InvoiceRecord] = OrderedDict()
         self._merchant_pubkey: str = ""
         self._live_payments_count: int = 0
+        self._pay_locks: OrderedDict[str, asyncio.Lock] = OrderedDict()
+        self._http_client: tuple[int, httpx.AsyncClient] | None = None
 
         # Hosted Demo Channel state (transparently badged in UI & receipts)
         self.demo_channel_id = "0x" + hashlib.sha256(b"fotolista-pudge-demo-channel-v1").hexdigest()
@@ -89,12 +91,26 @@ class FiberPaymentClient:
         while len(self._invoices) > MAX_INVOICES:
             self._invoices.popitem(last=False)
 
+    def _get_pay_lock(self, payment_hash: str) -> asyncio.Lock:
+        lock = self._pay_locks.get(payment_hash)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._pay_locks[payment_hash] = lock
+            while len(self._pay_locks) > MAX_INVOICES:
+                self._pay_locks.popitem(last=False)
+        else:
+            self._pay_locks.move_to_end(payment_hash)
+        return lock
+
     async def _rpc_call(self, rpc_url: str, method: str, params: list[Any]) -> dict[str, Any]:
         payload = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
-        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-            resp = await client.post(rpc_url, json=payload)
-            resp.raise_for_status()
-            body = resp.json()
+        loop_id = id(asyncio.get_running_loop())
+        if self._http_client is None or self._http_client[0] != loop_id or self._http_client[1].is_closed:
+            self._http_client = (loop_id, httpx.AsyncClient(timeout=self.timeout_seconds))
+        client = self._http_client[1]
+        resp = await client.post(rpc_url, json=payload)
+        resp.raise_for_status()
+        body = resp.json()
         if not isinstance(body, dict):
             raise RuntimeError(f"Fiber RPC {method} returned non-object JSON")
         if body.get("error") is not None:
@@ -219,122 +235,138 @@ class FiberPaymentClient:
             rec.status = "Expired"
             raise ValueError("Invoice has expired")
 
-        t0 = time.perf_counter()
+        async with self._get_pay_lock(clean_hash):
+            t0 = time.perf_counter()
 
-        if self.is_live_rpc:
-            if not self.buyer_rpc_url:
-                raise RuntimeError(
-                    "Live mode requires paying the Fiber invoice externally or configuring FIBER_BUYER_RPC_URL"
-                )
-            pay_res = await self._rpc_call(
-                self.buyer_rpc_url,
-                "send_payment",
-                [{"invoice": invoice_address}],
-            )
-            # fnn v0.10.1 send_payment is asynchronous: initial status is "Created"/"Inflight"
-            # with payment_preimage=null until off-chain TLC settlement transitions it to "Success".
-            deadline = time.perf_counter() + min(self.timeout_seconds, 15.0)
-            while pay_res.get("status") in ("Created", "Inflight") and time.perf_counter() < deadline:
-                await asyncio.sleep(0.05)
+            if self.is_live_rpc:
+                if rec.status == "Paid" and rec.preimage:
+                    return {
+                        "status": "Paid",
+                        "fiber_mode": "live_fiber_rpc",
+                        "payment_hash": clean_hash,
+                        "preimage": rec.preimage,
+                        "amount_shannons": rec.amount_shannons,
+                        "fee_shannons": rec.fee_shannons,
+                        "latency_ms": rec.latency_ms,
+                        "channel_id": "live-pudge-channel",
+                        "channel_balance_ckb": "live-node",
+                        "payments_on_channel": self._live_payments_count,
+                    }
+                if not self.buyer_rpc_url:
+                    raise RuntimeError(
+                        "Live mode requires paying the Fiber invoice externally or configuring FIBER_BUYER_RPC_URL"
+                    )
                 pay_res = await self._rpc_call(
                     self.buyer_rpc_url,
-                    "get_payment",
-                    [{"payment_hash": f"0x{clean_hash}"}],
+                    "send_payment",
+                    [{"invoice": invoice_address}],
                 )
-            if pay_res.get("status") == "Failed":
-                raise RuntimeError(
-                    f"Live Fiber payment failed: {pay_res.get('failed_error') or 'unknown error'}"
-                )
-            if pay_res.get("status") != "Success":
-                raise RuntimeError(
-                    f"Live Fiber payment did not settle in time (status={pay_res.get('status')})"
-                )
-            latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
-            created_hex = pay_res.get("created_at")
-            updated_hex = pay_res.get("last_updated_at")
-            if isinstance(created_hex, str) and isinstance(updated_hex, str):
+                # fnn v0.10.1 send_payment is asynchronous: initial status is "Created"/"Inflight"
+                # with payment_preimage=null until off-chain TLC settlement transitions it to "Success".
+                deadline = time.perf_counter() + min(self.timeout_seconds, 15.0)
+                while pay_res.get("status") in ("Created", "Inflight") and time.perf_counter() < deadline:
+                    await asyncio.sleep(0.05)
+                    pay_res = await self._rpc_call(
+                        self.buyer_rpc_url,
+                        "get_payment",
+                        [{"payment_hash": f"0x{clean_hash}"}],
+                    )
+                if pay_res.get("status") == "Failed":
+                    raise RuntimeError(
+                        f"Live Fiber payment failed: {pay_res.get('failed_error') or 'unknown error'}"
+                    )
+                if pay_res.get("status") != "Success":
+                    raise RuntimeError(
+                        f"Live Fiber payment did not settle in time (status={pay_res.get('status')})"
+                    )
+                latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
+                created_hex = pay_res.get("created_at")
+                updated_hex = pay_res.get("last_updated_at")
+                if isinstance(created_hex, str) and isinstance(updated_hex, str):
+                    try:
+                        node_ms = int(updated_hex, 16) - int(created_hex, 16)
+                        if node_ms >= 0:
+                            latency_ms = max(1, node_ms)
+                    except ValueError:
+                        pass
+                preimage_raw = str(pay_res.get("payment_preimage") or "")
+                if not preimage_raw:
+                    raise RuntimeError("Live Fiber get_payment returned Success without payment_preimage")
+                clean_preimage = strip_0x(preimage_raw)
+                fee_raw = pay_res.get("fee", "0x0")
+                fee_shannons = int(fee_raw, 16) if isinstance(fee_raw, str) else int(fee_raw or 0)
+                channel_id = "live-pudge-channel"
+                channel_balance_ckb = "live-node"
                 try:
-                    node_ms = int(updated_hex, 16) - int(created_hex, 16)
-                    if node_ms >= 0:
-                        latency_ms = max(1, node_ms)
-                except ValueError:
-                    pass
-            preimage_raw = str(pay_res.get("payment_preimage") or "")
-            if not preimage_raw:
-                raise RuntimeError("Live Fiber get_payment returned Success without payment_preimage")
-            fee_raw = pay_res.get("fee", "0x0")
-            fee_shannons = int(fee_raw, 16) if isinstance(fee_raw, str) else int(fee_raw or 0)
-            channel_id = "live-pudge-channel"
-            channel_balance_ckb = "live-node"
-            try:
-                chans = await self._rpc_call(self.buyer_rpc_url, "list_channels", [{}])
-                ready = [
-                    c
-                    for c in chans.get("channels", [])
-                    if isinstance(c, dict)
-                    and c.get("state", {}).get("state_name") in ("ChannelReady", "CHANNEL_READY")
-                ]
-                if ready:
-                    matched = [
-                        c for c in ready if self._merchant_pubkey and c.get("pubkey") == self._merchant_pubkey
+                    chans = await self._rpc_call(self.buyer_rpc_url, "list_channels", [{}])
+                    ready = [
+                        c
+                        for c in chans.get("channels", [])
+                        if isinstance(c, dict)
+                        and c.get("state", {}).get("state_name") in ("ChannelReady", "CHANNEL_READY")
                     ]
-                    target_ch = matched[0] if matched else ready[0]
-                    channel_id = str(target_ch.get("channel_id") or channel_id)
-                    loc_hex = target_ch.get("local_balance")
-                    if isinstance(loc_hex, str):
-                        loc_ckb = (Decimal(int(loc_hex, 16)) / SHANNONS_PER_CKB).quantize(
-                            Decimal("0.01"), rounding=ROUND_HALF_UP
-                        )
-                        channel_balance_ckb = str(loc_ckb)
-            except Exception as exc:
-                logger.debug("Optional list_channels enrichment failed: %s", exc)
-            rec.status = "Paid"
-            rec.fee_shannons = fee_shannons
-            rec.latency_ms = latency_ms
-            self._live_payments_count += 1
+                    if ready:
+                        matched = [
+                            c for c in ready if self._merchant_pubkey and c.get("pubkey") == self._merchant_pubkey
+                        ]
+                        target_ch = matched[0] if matched else ready[0]
+                        channel_id = str(target_ch.get("channel_id") or channel_id)
+                        loc_hex = target_ch.get("local_balance")
+                        if isinstance(loc_hex, str):
+                            loc_ckb = (Decimal(int(loc_hex, 16)) / SHANNONS_PER_CKB).quantize(
+                                Decimal("0.01"), rounding=ROUND_HALF_UP
+                            )
+                            channel_balance_ckb = str(loc_ckb)
+                except Exception as exc:
+                    logger.debug("Optional list_channels enrichment failed: %s", exc)
+                rec.status = "Paid"
+                rec.preimage = clean_preimage
+                rec.fee_shannons = fee_shannons
+                rec.latency_ms = latency_ms
+                self._live_payments_count += 1
+                return {
+                    "status": "Paid",
+                    "fiber_mode": "live_fiber_rpc",
+                    "payment_hash": clean_hash,
+                    "preimage": clean_preimage,
+                    "amount_shannons": rec.amount_shannons,
+                    "fee_shannons": fee_shannons,
+                    "latency_ms": latency_ms,
+                    "channel_id": channel_id,
+                    "channel_balance_ckb": channel_balance_ckb,
+                    "payments_on_channel": self._live_payments_count,
+                }
+
+            # Hosted Demo Channel Settlement (deducts from reusable 500 CKB demo channel; sub-cent 0.1% routing fee)
+            if rec.status == "Open":
+                fee_shannons = max(1000, rec.amount_shannons // 1000)  # 0.00001+ CKB routing fee
+                total_debit = rec.amount_shannons + fee_shannons
+                if self.demo_balance_shannons < total_debit:
+                    # Auto-refill testnet demo channel if judge clicks 20+ times in a row
+                    self.demo_balance_shannons = self.demo_initial_shannons
+                self.demo_balance_shannons -= total_debit
+                self.demo_payments_count += 1
+                self.demo_total_fees_shannons += fee_shannons
+                rec.status = "Paid"
+                rec.fee_shannons = fee_shannons
+                rec.latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
+
+            bal_ckb = (Decimal(self.demo_balance_shannons) / SHANNONS_PER_CKB).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            assert rec.preimage is not None
             return {
                 "status": "Paid",
-                "fiber_mode": "live_fiber_rpc",
+                "fiber_mode": "demo_channel_simulator",
                 "payment_hash": clean_hash,
-                "preimage": strip_0x(preimage_raw),
+                "preimage": rec.preimage,
                 "amount_shannons": rec.amount_shannons,
-                "fee_shannons": fee_shannons,
-                "latency_ms": latency_ms,
-                "channel_id": channel_id,
-                "channel_balance_ckb": channel_balance_ckb,
-                "payments_on_channel": self._live_payments_count,
+                "fee_shannons": rec.fee_shannons,
+                "latency_ms": rec.latency_ms,
+                "channel_id": self.demo_channel_id,
+                "channel_balance_ckb": str(bal_ckb),
+                "payments_on_channel": self.demo_payments_count,
             }
-
-        # Hosted Demo Channel Settlement (deducts from reusable 500 CKB demo channel; sub-cent 0.1% routing fee)
-        if rec.status == "Open":
-            fee_shannons = max(1000, rec.amount_shannons // 1000)  # 0.00001+ CKB routing fee
-            total_debit = rec.amount_shannons + fee_shannons
-            if self.demo_balance_shannons < total_debit:
-                # Auto-refill testnet demo channel if judge clicks 20+ times in a row
-                self.demo_balance_shannons = self.demo_initial_shannons
-            self.demo_balance_shannons -= total_debit
-            self.demo_payments_count += 1
-            self.demo_total_fees_shannons += fee_shannons
-            rec.status = "Paid"
-            rec.fee_shannons = fee_shannons
-            rec.latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
-
-        bal_ckb = (Decimal(self.demo_balance_shannons) / SHANNONS_PER_CKB).quantize(
-            Decimal("0.01"), rounding=ROUND_HALF_UP
-        )
-        assert rec.preimage is not None
-        return {
-            "status": "Paid",
-            "fiber_mode": "demo_channel_simulator",
-            "payment_hash": clean_hash,
-            "preimage": rec.preimage,
-            "amount_shannons": rec.amount_shannons,
-            "fee_shannons": rec.fee_shannons,
-            "latency_ms": rec.latency_ms,
-            "channel_id": self.demo_channel_id,
-            "channel_balance_ckb": str(bal_ckb),
-            "payments_on_channel": self.demo_payments_count,
-        }
 
     async def verify_invoice_settled(
         self,
@@ -351,10 +383,15 @@ class FiberPaymentClient:
                     [{"payment_hash": f"0x{clean_hash}"}],
                 )
                 is_paid = str(res.get("status")) == "Paid"
-                if is_paid and expected_shannons is not None:
+                if is_paid:
                     inv_obj = res.get("invoice") if isinstance(res.get("invoice"), dict) else {}
-                    raw_amt = inv_obj.get("amount")
-                    if raw_amt is not None:
+                    inv_currency = inv_obj.get("currency")
+                    if inv_currency is not None and str(inv_currency).lower() != self.currency.lower():
+                        return False, rec
+                    if expected_shannons is not None:
+                        raw_amt = inv_obj.get("amount")
+                        if raw_amt is None:
+                            return False, rec
                         settled_amt = int(raw_amt, 16) if isinstance(raw_amt, str) else int(raw_amt)
                         if settled_amt < expected_shannons:
                             return False, rec

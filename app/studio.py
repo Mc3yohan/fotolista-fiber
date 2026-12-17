@@ -324,9 +324,9 @@ def render_studio_catalog_image(
     handle_font = _load_font(max(12, int(26 * scale)), bold=False)
     price_font = _load_font(max(16, int(38 * scale)), bold=True)
 
-    clean_title = (product_title.strip() or "New Arrival")[:38]
-    clean_handle = (store_handle.strip() or "@catalog.whatsapp")[:32]
-    clean_price = (price_label.strip() or "$25 USD")[:18]
+    clean_title = (" ".join(product_title.split()) or "New Arrival")[:38]
+    clean_handle = (" ".join(store_handle.split()) or "@catalog.whatsapp")[:32]
+    clean_price = (" ".join(price_label.split()) or "$25 USD")[:18]
 
     # Price pill right-aligned
     pb = draw.textbbox((0, 0), clean_price, font=price_font)
@@ -346,16 +346,20 @@ def render_studio_catalog_image(
         font=price_font,
     )
 
-    # Product title + WhatsApp store handle on left (bounded cleanly so title NEVER collides with price pill)
+    # Product title + WhatsApp store handle on left (both bounded cleanly so NEVER collides with price pill)
     max_title_w = max(80, px1 - pad - int(24 * scale))
     fitted_title = clean_title
-    while draw.textbbox((0, 0), fitted_title, font=title_font)[2] > max_title_w and len(fitted_title) > 8:
+    while draw.textbbox((0, 0), fitted_title, font=title_font)[2] > max_title_w and len(fitted_title) > 6:
         fitted_title = fitted_title[:-2].rstrip() + "…"
     draw.text((pad, bar_top + int(4 * scale)), fitted_title, fill=pal["text"], font=title_font)
+
     tier_label = "WhatsApp Thumb" if tier == "subcent_thumb" else "WhatsApp Catalog HD"
+    fitted_handle = f"{clean_handle} · {tier_label}"
+    while draw.textbbox((0, 0), fitted_handle, font=handle_font)[2] > max_title_w and len(fitted_handle) > 8:
+        fitted_handle = fitted_handle[:-2].rstrip() + "…"
     draw.text(
         (pad, bar_top + int(64 * scale)),
-        f"{clean_handle}  ·  {tier_label}",
+        fitted_handle,
         fill=pal["muted"],
         font=handle_font,
     )

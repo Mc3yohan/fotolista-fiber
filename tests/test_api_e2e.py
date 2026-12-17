@@ -290,24 +290,73 @@ class TestFotoListaL402EndToEnd(unittest.TestCase):
             self.assertEqual(im_o.size, (540, 960))
             self.assertEqual(im_s.size, (540, 960))
 
-        # 3. Live verify_invoice_settled rejects underpaid invoices
-        class UnderpaidFiberClient(FiberPaymentClient):
+        # 3. Live verify_invoice_settled fails closed on underpayment, missing amount, and currency mismatch
+        class MockVerifyFiberClient(FiberPaymentClient):
+            def __init__(self, payload: dict) -> None:
+                super().__init__(merchant_rpc_url="http://127.0.0.1:18227", currency="Fibt")
+                self._payload = payload
+
             async def _rpc_call(self, rpc_url, method, params):  # type: ignore[override]
                 if method == "get_invoice":
-                    return {
-                        "status": "Paid",
-                        "invoice": {"amount": hex(1_000_000_000)},  # 10 CKB < 25 CKB expected
-                    }
+                    return self._payload
                 raise AssertionError(method)
 
-        async def _check_underpay() -> None:
-            fc = UnderpaidFiberClient(merchant_rpc_url="http://127.0.0.1:18227")
-            ok_exact, _ = await fc.verify_invoice_settled("a" * 64, expected_shannons=1_000_000_000)
-            ok_under, _ = await fc.verify_invoice_settled("a" * 64, expected_shannons=2_500_000_000)
+        async def _check_verify_fail_closed() -> None:
+            fc_ok = MockVerifyFiberClient({"status": "Paid", "invoice": {"currency": "Fibt", "amount": hex(1_000_000_000)}})
+            ok_exact, _ = await fc_ok.verify_invoice_settled("a" * 64, expected_shannons=1_000_000_000)
+            ok_under, _ = await fc_ok.verify_invoice_settled("a" * 64, expected_shannons=2_500_000_000)
             self.assertTrue(ok_exact)
             self.assertFalse(ok_under)
 
-        asyncio.run(_check_underpay())
+            fc_open = MockVerifyFiberClient({"status": "Paid", "invoice": {"currency": "Fibt", "amount": None}})
+            ok_open, _ = await fc_open.verify_invoice_settled("a" * 64, expected_shannons=1_000_000_000)
+            self.assertFalse(ok_open)
+
+            fc_curr = MockVerifyFiberClient({"status": "Paid", "invoice": {"currency": "Fibb", "amount": hex(5_000_000_000)}})
+            ok_curr, _ = await fc_curr.verify_invoice_settled("a" * 64, expected_shannons=1_000_000_000)
+            self.assertFalse(ok_curr)
+
+        asyncio.run(_check_verify_fail_closed())
+
+    def test_cross_tier_macaroon_replay_rejected_and_concurrent_retries_single_receipt(self) -> None:
+        import asyncio
+        import httpx
+
+        job = self.client.post("/api/jobs", data={"sample_id": "sneaker_ccs"}).json()
+        ch_micro = self.client.get(f"/api/jobs/{job['job_id']}/export?tier=subcent_thumb").json()
+        pay_micro = self.client.post(
+            "/api/fiber/demo-pay",
+            json={"job_id": job["job_id"], "invoice": ch_micro["invoice"], "payment_hash": ch_micro["payment_hash"]},
+        ).json()
+        auth_micro = f"L402 {ch_micro['macaroon']}:{pay_micro['preimage']}"
+
+        # Cross-tier replay: subcent_thumb macaroon MUST NOT unlock hd_export!
+        replay = self.client.get(
+            f"/api/jobs/{job['job_id']}/export?tier=hd_export",
+            headers={"Authorization": auth_micro},
+        )
+        self.assertEqual(replay.status_code, 401)
+
+        # Real async concurrent retries with valid auth MUST settle to exactly ONE ledger receipt!
+        async def _concurrent_unlocks() -> list[tuple[int, str]]:
+            transport = httpx.ASGITransport(app=self.app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as ac:
+                resps = await asyncio.gather(
+                    *[
+                        ac.get(
+                            f"/api/jobs/{job['job_id']}/export?tier=subcent_thumb",
+                            headers={"Authorization": auth_micro},
+                        )
+                        for _ in range(4)
+                    ]
+                )
+            return [(r.status_code, r.json()["receipt_id"]) for r in resps]
+
+        results = asyncio.run(_concurrent_unlocks())
+        self.assertTrue(all(code == 200 for code, _ in results))
+        self.assertEqual(len({rid for _, rid in results}), 1)
+        ledger = self.client.get("/api/ledger").json()
+        self.assertEqual(ledger["exports_unlocked"], 1)
 
     def test_placeholder_l402_secret_rejected_and_regenerated(self) -> None:
         import os

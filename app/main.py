@@ -8,7 +8,7 @@ import secrets
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +41,7 @@ from app.studio import (
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-MAX_JOBS = 40
+MAX_JOBS = 80
 MAX_RECEIPTS = 100
 MAX_CACHED_HD = 12
 CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
@@ -104,14 +104,16 @@ def create_app(
     macaroons = L402MacaroonService(cfg.l402_root_secret)
 
     jobs_store: OrderedDict[str, PhotoJob] = OrderedDict()
+    invoiced_job_ids: set[str] = set()
     receipts_store: OrderedDict[str, ExportReceipt] = OrderedDict()
     hd_image_cache: OrderedDict[str, str] = OrderedDict()
     # Map (job_id, tier, payment_hash) -> receipt_id to prove idempotent recovery with zero double charge
     settled_index: dict[tuple[str, str, str], str] = {}
+    settlement_lock = asyncio.Lock()
 
     app = FastAPI(
         title="FotoLista · Fiber Network L402 Photo Studio",
-        version="1.0.0",
+        version="1.2.0",
         description=(
             "Pay-per-export ($0.05 HD / $0.005 sub-cent thumb) WhatsApp Catalog photo studio "
             "for LATAM & Indonesian UMKM social resellers, powered by Nervos Fiber Network L402."
@@ -122,16 +124,25 @@ def create_app(
         jobs_store[job.job_id] = job
         jobs_store.move_to_end(job.job_id)
         while len(jobs_store) > MAX_JOBS:
-            jobs_store.popitem(last=False)
+            # Prefer evicting untouched preview jobs ahead of invoiced/paid jobs
+            victim = next((jid for jid in jobs_store if jid not in invoiced_job_ids), None)
+            if victim is not None:
+                jobs_store.pop(victim, None)
+            else:
+                evicted_id, _ = jobs_store.popitem(last=False)
+                invoiced_job_ids.discard(evicted_id)
+
+    def _put_hd_cache(receipt_id: str, hd_b64: str) -> None:
+        hd_image_cache[receipt_id] = hd_b64
+        hd_image_cache.move_to_end(receipt_id)
+        while len(hd_image_cache) > MAX_CACHED_HD:
+            hd_image_cache.popitem(last=False)
 
     def _put_receipt(rcpt: ExportReceipt, hd_b64: str) -> None:
         compact = rcpt.model_copy(update={"hd_image_b64": ""})
         receipts_store[compact.receipt_id] = compact
         receipts_store.move_to_end(compact.receipt_id)
-        hd_image_cache[compact.receipt_id] = hd_b64
-        hd_image_cache.move_to_end(compact.receipt_id)
-        while len(hd_image_cache) > MAX_CACHED_HD:
-            hd_image_cache.popitem(last=False)
+        _put_hd_cache(compact.receipt_id, hd_b64)
         while len(receipts_store) > MAX_RECEIPTS:
             old_id, _ = receipts_store.popitem(last=False)
             hd_image_cache.pop(old_id, None)
@@ -151,9 +162,10 @@ def create_app(
     async def health() -> dict[str, Any]:
         quote = await ckb.get_live_quote()
         node = await fiber.get_node_status()
-        node["server_buyer_demo_enabled"] = (not fiber.is_live_rpc) or bool(
-            cfg.enable_server_buyer_demo and cfg.demo_buyer_token
-        )
+        # Browser one-click demo pay button is ONLY shown in simulator mode;
+        # live mode always uses external Fiber wallet preimage verification in the browser
+        # (X-Demo-Buyer-Token remains available for authenticated CLI/headless scripts).
+        node["server_buyer_demo_enabled"] = not fiber.is_live_rpc
         return {
             "status": "ok",
             "app": "FotoLista · Fiber Network L402",
@@ -248,13 +260,12 @@ def create_app(
         authorization: str | None = Header(default=None),
     ) -> JSONResponse:
         job = jobs_store.get(job_id)
-        if not job:
-            raise HTTPException(status_code=404, detail="Photo job not found or expired")
-
         usd_price = cfg.standard_export_usd if tier == "hd_export" else cfg.micro_export_usd
 
         # 1. No Authorization header -> Issue authentic HTTP 402 L402 Payment Challenge
         if not authorization:
+            if not job:
+                raise HTTPException(status_code=404, detail="Photo job not found or expired")
             quote = await ckb.get_live_quote()
             ckb_rate = Decimal(quote.ckb_usd_price)
             amount_ckb, amount_shannons = usd_to_ckb_and_shannons(usd_price, ckb_rate)
@@ -269,6 +280,7 @@ def create_app(
                     status_code=502,
                     detail="Failed to create Fiber Network invoice from configured fnn RPC node.",
                 ) from exc
+            invoiced_job_ids.add(job.job_id)
             mac = macaroons.mint(
                 MacaroonClaims(
                     job_id=job.job_id,
@@ -283,6 +295,7 @@ def create_app(
                 .isoformat()
                 .replace("+00:00", "Z")
             )
+            qr_data_url = await asyncio.to_thread(make_qr_data_url, inv.invoice_address)
             body = L402ChallengeBody(
                 job_id=job.job_id,
                 tier=tier,
@@ -292,7 +305,7 @@ def create_app(
                 payment_hash=inv.payment_hash,
                 invoice=inv.invoice_address,
                 macaroon=mac,
-                qr_data_url=make_qr_data_url(inv.invoice_address),
+                qr_data_url=qr_data_url,
                 expires_at_utc=expires_iso,
                 fiber_mode=inv.fiber_mode,
                 ckb_testnet_tip_block=quote.ckb_testnet_tip_block,
@@ -313,7 +326,7 @@ def create_app(
         # 2. Verify L402 Authorization: L402 <macaroon>:<preimage>
         ok, claims, err_msg = macaroons.verify_l402_authorization(
             authorization_header=authorization,
-            expected_job_id=job.job_id,
+            expected_job_id=job_id,
         )
         if not ok or claims is None:
             raise HTTPException(status_code=401, detail=err_msg or "Invalid L402 token")
@@ -334,104 +347,119 @@ def create_app(
                 detail="Fiber invoice is not settled as Paid yet; complete payment and retry with the preimage.",
             )
 
-        # Idempotent receipt recovery if merchant's mobile connection dropped after paying
-        idx_key = (job.job_id, tier, claims.payment_hash)
-        if idx_key in settled_index and settled_index[idx_key] in receipts_store:
-            existing = receipts_store[settled_index[idx_key]]
-            cached_img = hd_image_cache.get(existing.receipt_id)
-            if not cached_img:
-                re_bytes = await asyncio.to_thread(
-                    render_studio_catalog_image,
-                    job.raw_bytes,
-                    product_title=job.product_title,
-                    price_label=job.price_label,
-                    store_handle=job.store_handle,
-                    theme=job.theme,
-                    export_format=job.export_format,
-                    watermarked=False,
-                    tier=tier,
+        # Guard settlement & idempotent receipt recovery with a lock so concurrent retries never duplicate receipts
+        idx_key = (job_id, tier, claims.payment_hash)
+        async with settlement_lock:
+            if idx_key in settled_index and settled_index[idx_key] in receipts_store:
+                existing = receipts_store[settled_index[idx_key]]
+                cached_img = hd_image_cache.get(existing.receipt_id)
+                if not cached_img:
+                    if not job:
+                        raise HTTPException(
+                            status_code=404,
+                            detail="Receipt exists but source image expired from in-memory cache",
+                        )
+                    re_bytes = await asyncio.to_thread(
+                        render_studio_catalog_image,
+                        job.raw_bytes,
+                        product_title=job.product_title,
+                        price_label=job.price_label,
+                        store_handle=job.store_handle,
+                        theme=job.theme,
+                        export_format=job.export_format,
+                        watermarked=False,
+                        tier=tier,
+                    )
+                    cached_img = to_data_url_jpeg(re_bytes)
+                _put_hd_cache(existing.receipt_id, cached_img)
+                recovered = existing.model_copy(
+                    update={"recovered_without_double_charge": True, "hd_image_b64": cached_img}
                 )
-                cached_img = to_data_url_jpeg(re_bytes)
-                hd_image_cache[existing.receipt_id] = cached_img
-            recovered = existing.model_copy(
-                update={"recovered_without_double_charge": True, "hd_image_b64": cached_img}
+                return JSONResponse(
+                    status_code=200,
+                    content=recovered.model_dump(mode="json"),
+                    headers={"X-L402-Receipt-SHA256": recovered.receipt_sha256},
+                )
+
+            if not job:
+                raise HTTPException(status_code=404, detail="Photo job not found or expired")
+
+            hd_bytes = await asyncio.to_thread(
+                render_studio_catalog_image,
+                job.raw_bytes,
+                product_title=job.product_title,
+                price_label=job.price_label,
+                store_handle=job.store_handle,
+                theme=job.theme,
+                export_format=job.export_format,
+                watermarked=False,
+                tier=tier,
             )
+            hd_b64 = to_data_url_jpeg(hd_bytes)
+            settled_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            actual_shannons = inv_rec.amount_shannons if inv_rec else claims.amount_shannons
+            actual_ckb = (Decimal(actual_shannons) / SHANNONS_PER_CKB).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            fee_shannons = inv_rec.fee_shannons if inv_rec else 0
+            latency_ms = inv_rec.latency_ms if inv_rec else 0
+            fiber_mode = inv_rec.fiber_mode if inv_rec else fiber.mode
+            cached_tip = ckb.get_cached_tip() if hasattr(ckb, "get_cached_tip") else None
+            if cached_tip is None:
+                try:
+                    cached_tip = (await ckb.get_live_quote()).ckb_testnet_tip_block
+                except Exception:
+                    cached_tip = None
+
+            canonical = {
+                "job_id": job.job_id,
+                "tier": tier,
+                "product_title": job.product_title,
+                "export_format": job.export_format,
+                "amount_usd": str(usd_price),
+                "amount_ckb": str(actual_ckb),
+                "amount_shannons": actual_shannons,
+                "fee_shannons": fee_shannons,
+                "payment_hash": claims.payment_hash,
+                "fiber_mode": fiber_mode,
+                "ckb_testnet_tip_block": cached_tip,
+                "settled_at_utc": settled_at,
+            }
+            digest = compute_receipt_digest(canonical)
+            receipt_id = f"rcpt_{digest[:16]}"
+            ext_tag = "1080x1920" if job.export_format == "status_9x16" else "1080x1080"
+            if tier == "subcent_thumb":
+                ext_tag = "thumb"
+
+            receipt = ExportReceipt(
+                receipt_id=receipt_id,
+                receipt_sha256=digest,
+                job_id=job.job_id,
+                tier=tier,
+                product_title=job.product_title,
+                export_format=job.export_format,
+                amount_usd=str(usd_price),
+                amount_ckb=str(actual_ckb),
+                amount_shannons=actual_shannons,
+                fee_shannons=fee_shannons,
+                payment_hash=claims.payment_hash,
+                preimage_verified=True,
+                macaroon_verified=True,
+                fiber_mode=fiber_mode,
+                ckb_testnet_tip_block=cached_tip,
+                latency_ms=latency_ms,
+                recovered_without_double_charge=False,
+                settled_at_utc=settled_at,
+                hd_image_b64=hd_b64,
+                filename=f"fotolista_{job.job_id}_{ext_tag}.jpg",
+            )
+            _put_receipt(receipt, hd_b64)
+            settled_index[idx_key] = receipt_id
             return JSONResponse(
                 status_code=200,
-                content=recovered.model_dump(mode="json"),
-                headers={"X-L402-Receipt-SHA256": recovered.receipt_sha256},
+                content=receipt.model_dump(mode="json"),
+                headers={"X-L402-Receipt-SHA256": receipt.receipt_sha256},
             )
-
-        hd_bytes = await asyncio.to_thread(
-            render_studio_catalog_image,
-            job.raw_bytes,
-            product_title=job.product_title,
-            price_label=job.price_label,
-            store_handle=job.store_handle,
-            theme=job.theme,
-            export_format=job.export_format,
-            watermarked=False,
-            tier=tier,
-        )
-        hd_b64 = to_data_url_jpeg(hd_bytes)
-        settled_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-        actual_shannons = inv_rec.amount_shannons if inv_rec else claims.amount_shannons
-        actual_ckb = (Decimal(actual_shannons) / SHANNONS_PER_CKB).quantize(Decimal("0.01"))
-        fee_shannons = inv_rec.fee_shannons if inv_rec else 0
-        latency_ms = inv_rec.latency_ms if inv_rec else 0
-        fiber_mode = inv_rec.fiber_mode if inv_rec else fiber.mode
-        cached_quote = getattr(ckb, "_cached", None)
-        cached_tip = cached_quote[1].ckb_testnet_tip_block if cached_quote else None
-
-        canonical = {
-            "job_id": job.job_id,
-            "tier": tier,
-            "product_title": job.product_title,
-            "export_format": job.export_format,
-            "amount_usd": str(usd_price),
-            "amount_ckb": str(actual_ckb),
-            "amount_shannons": actual_shannons,
-            "fee_shannons": fee_shannons,
-            "payment_hash": claims.payment_hash,
-            "fiber_mode": fiber_mode,
-            "ckb_testnet_tip_block": cached_tip,
-            "settled_at_utc": settled_at,
-        }
-        digest = compute_receipt_digest(canonical)
-        receipt_id = f"rcpt_{digest[:16]}"
-        ext_tag = "1080x1920" if job.export_format == "status_9x16" else "1080x1080"
-        if tier == "subcent_thumb":
-            ext_tag = "thumb"
-
-        receipt = ExportReceipt(
-            receipt_id=receipt_id,
-            receipt_sha256=digest,
-            job_id=job.job_id,
-            tier=tier,
-            product_title=job.product_title,
-            export_format=job.export_format,
-            amount_usd=str(usd_price),
-            amount_ckb=str(actual_ckb),
-            amount_shannons=actual_shannons,
-            fee_shannons=fee_shannons,
-            payment_hash=claims.payment_hash,
-            preimage_verified=True,
-            macaroon_verified=True,
-            fiber_mode=fiber_mode,
-            ckb_testnet_tip_block=cached_tip,
-            latency_ms=latency_ms,
-            recovered_without_double_charge=False,
-            settled_at_utc=settled_at,
-            hd_image_b64=hd_b64,
-            filename=f"fotolista_{job.job_id}_{ext_tag}.jpg",
-        )
-        _put_receipt(receipt, hd_b64)
-        settled_index[idx_key] = receipt_id
-        return JSONResponse(
-            status_code=200,
-            content=receipt.model_dump(mode="json"),
-            headers={"X-L402-Receipt-SHA256": receipt.receipt_sha256},
-        )
 
     @app.post("/api/fiber/demo-pay", response_model=DemoPayResponse)
     async def pay_invoice(
@@ -463,7 +491,9 @@ def create_app(
                 detail="Fiber RPC payment settlement failed; verify node connectivity and channel liquidity.",
             ) from exc
 
-        ckb_amt = (Decimal(res["amount_shannons"]) / SHANNONS_PER_CKB).quantize(Decimal("0.01"))
+        ckb_amt = (Decimal(res["amount_shannons"]) / SHANNONS_PER_CKB).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
         return DemoPayResponse(
             status="Paid",
             fiber_mode=res["fiber_mode"],

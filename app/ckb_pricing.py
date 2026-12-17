@@ -58,9 +58,15 @@ class CkbNetworkClient:
     ) -> None:
         self.testnet_rpc_url = testnet_rpc_url
         self.public_rpc_label = sanitize_url(testnet_rpc_url)
-        self.timeout_seconds = min(timeout_seconds, 4.5)
+        self.timeout_seconds = min(timeout_seconds, 3.0)
         self.cache_ttl_seconds = cache_ttl_seconds
-        self._cached: tuple[float, CkbNetworkQuote] | None = None
+        self._cached: tuple[float, float, CkbNetworkQuote] | None = None
+        self._lock: asyncio.Lock | None = None
+
+    def get_cached_tip(self) -> int | None:
+        if self._cached is None:
+            return None
+        return self._cached[2].ckb_testnet_tip_block
 
     async def _fetch_tip(self, client: httpx.AsyncClient) -> tuple[int | None, str | None]:
         try:
@@ -86,7 +92,8 @@ class CkbNetworkClient:
             )
             if cg.status_code == 200:
                 data = cg.json()
-                raw_p = data.get("nervos-network", {}).get("usd") if isinstance(data, dict) else None
+                entry = data.get("nervos-network") if isinstance(data, dict) else None
+                raw_p = entry.get("usd") if isinstance(entry, dict) else None
                 if raw_p is not None:
                     dec = Decimal(str(raw_p))
                     if dec.is_finite() and dec > Decimal("0"):
@@ -132,23 +139,33 @@ class CkbNetworkClient:
 
     async def get_live_quote(self) -> CkbNetworkQuote:
         now_mono = time.monotonic()
-        if self._cached and (now_mono - self._cached[0]) < self.cache_ttl_seconds:
-            return self._cached[1]
+        if self._cached and (now_mono - self._cached[0]) < self._cached[1]:
+            return self._cached[2]
 
-        fetched_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-            (tip_block, tip_hex), (ckb_price, price_source) = await asyncio.gather(
-                self._fetch_tip(client),
-                self._fetch_spot_price(client),
+        if self._lock is None:
+            self._lock = asyncio.Lock()
+
+        async with self._lock:
+            now_mono = time.monotonic()
+            if self._cached and (now_mono - self._cached[0]) < self._cached[1]:
+                return self._cached[2]
+
+            fetched_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+                (tip_block, tip_hex), (ckb_price, price_source) = await asyncio.gather(
+                    self._fetch_tip(client),
+                    self._fetch_spot_price(client),
+                )
+
+            quote = CkbNetworkQuote(
+                ckb_usd_price=str(ckb_price.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)),
+                price_source=price_source,
+                ckb_testnet_tip_block=tip_block,
+                ckb_testnet_tip_hex=tip_hex,
+                rpc_endpoint=self.public_rpc_label,
+                fetched_at_utc=fetched_at,
             )
-
-        quote = CkbNetworkQuote(
-            ckb_usd_price=str(ckb_price.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)),
-            price_source=price_source,
-            ckb_testnet_tip_block=tip_block,
-            ckb_testnet_tip_hex=tip_hex,
-            rpc_endpoint=self.public_rpc_label,
-            fetched_at_utc=fetched_at,
-        )
-        self._cached = (now_mono, quote)
-        return quote
+            degraded = tip_block is None or "Fallback" in price_source
+            ttl = min(self.cache_ttl_seconds, 10.0) if degraded else self.cache_ttl_seconds
+            self._cached = (time.monotonic(), ttl, quote)
+            return quote
